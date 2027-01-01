@@ -1,10 +1,10 @@
 {
-  "current_version": "0.8.2.0-beta.1",
+  "current_version": "0.8.2.0-beta.2",
   "updated_at": "2027-01-01",
   "versioning_note": "Pre-1.0 四段式语义版本 v0.<阶段>.<功能>.<热修>（预发布版带 -beta.N/-rc.N 标识）",
   "issue_stats": {
-    "total_issues": 79,
-    "resolved_issues": 77,
+    "total_issues": 83,
+    "resolved_issues": 81,
     "open_issues": 2,
     "by_category": [
       { "category": "稳定性与并发调度", "count": 9, "resolved": 9 },
@@ -17,10 +17,24 @@
       { "category": "方法论与群组体验", "count": 3, "resolved": 3 },
       { "category": "质量整改（QA-01~QA-17）", "count": 17, "resolved": 17 },
       { "category": "内置管家与三层记忆治理", "count": 5, "resolved": 5 },
-      { "category": "开源通用化、多引擎适配与更新机制", "count": 9, "resolved": 9 }
+      { "category": "开源通用化、多引擎适配与更新机制", "count": 13, "resolved": 13 }
     ]
   },
   "versions": [
+    {
+      "version": "v0.8.2.0-beta.2",
+      "date": "2027-01-01",
+      "title": "抢先体验版：数据目录分离、MITNC-1.0 与双语细节修复",
+      "issues_fixed": 4,
+      "summary": "新增 KAIRODEN_HOME 程序/个人数据目录分离及弹窗路径展示，切换为标准 MITNC-1.0 协议并移除内置 claude 适配器，同时修复两个 i18n 细节问题。",
+      "issue_ids": ["I-63", "I-64", "I-65", "I-66"],
+      "highlights": [
+        "【I-63】全面采用标准 MIT + NO CLAUDE License (MITNC-1.0)（LicenseRef-MITNC-1.0），包含排除主体条款、传递条款与 EU TDM 退出声明。",
+        "【I-64】彻底移除内置 claude CLI 引擎适配器并补充反向回归断言，保留六大本地引擎。",
+        "【I-65】实现 KAIRODEN_HOME → 便携原地兼容 → 系统标准用户目录三级分离，更新弹窗实时显示程序目录与个人数据目录。",
+        "【I-66】修复退出按钮 EN→中文 往返仍显示 Stop 的原文覆盖缺陷，并为 MutationObserver 增加 title/placeholder 属性监听。"
+      ]
+    },
     {
       "version": "v0.8.2.0-beta.1",
       "date": "2027-01-01",

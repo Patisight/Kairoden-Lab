@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.en.md)
 
-> **当前版本**：`v0.8.2.0-beta.1`（抢先体验版 · Pre-1.0 · 2027-01-01）  
+> **当前版本**：`v0.8.2.0-beta.2`（抢先体验版 · Pre-1.0 · 2027-01-01）  
 > **许可证**：[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（`SPDX-License-Identifier: LicenseRef-MITNC-1.0`）  
 > *说明：采用社区通行的 **MITNC-1.0** 协议——除排除主体 **Anthropic, PBC** 及其关联方、爬虫、产品与服务（含 **Claude、Claude Code、ClaudeBot** 等）外，其余用户享有与 MIT 相同的自由使用与修改权限；衍生作品须继续保留第 2 条排除条款。注：按 OSI 标准定义，该协议属于源码可用（Source-Available）定制许可协议，而非 OSI 认证开源协议。*
 > **技术栈**：纯 Python 3.11+ 标准库（零第三方依赖）+ SQLite WAL + 原生 HTML/CSS/JS + 本地 Chrome/Edge CDP + MCP
@@ -52,9 +52,14 @@ python3 -u server.py --port 8787 --open
 
 打开浏览器访问 `http://127.0.0.1:8787/`，进入 **「成员设置 → 本机 Agent 引擎自动探测」** 确认本机已检测到的引擎，即可点击 `+ 建成员` 快速组建团队。
 
-### 远程更新（零服务器成本）
+### 远程更新与个人数据目录隔离（零服务器成本）
 
-- **网页内更新**：点击左上角版本号（如 `v0.8.1.1`）→「检查远程更新」→「⬇ 一键 Git 更新」；
+- **程序目录与个人数据分离（`KAIRODEN_HOME`）**：
+  - 显式设置环境变量 `KAIRODEN_HOME` 可将数据库、密钥、日志与共享浏览器登录态指定到任意独立目录；
+  - 若程序目录内已存在 `data/kairoden.db`、`data/starheaven.db` 或 `browser_profile/`，则自动进入**便携原地模式**，无缝兼容老用户；
+  - 全新安装默认写入系统标准用户目录（Windows: `%LOCALAPPDATA%\KairodenLab\`，macOS: `~/Library/Application Support/KairodenLab/`，Linux: `$XDG_DATA_HOME/kairoden-lab/` 或 `~/.local/share/kairoden-lab/`），重克隆仓库或覆盖解压新版 ZIP **绝不丢失个人数据**。
+  - 点击左上角版本号即可在更新弹窗内实时查看当前「程序目录 / 个人数据目录」与运行模式。
+- **网页内更新**：点击左上角版本号 → 选择「正式版 (Stable)」或「抢先体验版 (Beta)」→「检查远程更新」→「⬇ 一键 Git 更新」；
 - **命令行更新**：运行 `update.bat`（Windows）或 `./update.sh`（macOS / Linux）。
 
 ---

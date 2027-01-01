@@ -535,6 +535,11 @@
     "切换深浅色主题": "Toggle Light / Dark theme",
     "查看版本更新、问题统计与远程更新": "Versions, issue ledger & remote updates",
     "抢先体验版（测试中，点击查看更新或切换正式版通道）": "Early Access (Beta) — click for updates or switch channel",
+    "程序目录：": "Program dir:",
+    "个人数据目录（更新不覆盖）：": "User data dir (preserved on update):",
+    "环境变量指定": "KAIRODEN_HOME",
+    "便携原地模式": "Portable Mode",
+    "系统标准目录": "OS Standard Dir",
     "切换科研课题项目": "Switch project",
     "新建项目": "New project",
     "新建独立审核群": "New independent review group",
@@ -639,6 +644,13 @@
     return false;
   }
 
+  function translateNodeText(node, orig) {
+    if (currentLang !== "en" || !orig) return orig;
+    const parentId = node.parentElement && node.parentElement.id;
+    if (parentId === "shutdownBtn" && orig.trim() === "关闭") return "Stop";
+    return translateString(orig);
+  }
+
   function translateTextNode(node) {
     if (!node || node.nodeType !== 3 || shouldSkipNode(node)) return;
     if (!origTextMap.has(node)) {
@@ -646,17 +658,13 @@
     } else if (currentLang === "en") {
       // If JS updated the text node dynamically in Chinese, capture new original!
       const prevOrig = origTextMap.get(node);
-      const prevTrans = translateString(prevOrig);
+      const prevTrans = translateNodeText(node, prevOrig);
       if (node.nodeValue !== prevTrans && node.nodeValue !== prevOrig) {
         origTextMap.set(node, node.nodeValue);
       }
     }
     const orig = origTextMap.get(node);
-    const parentId = node.parentElement && node.parentElement.id;
-    let target = currentLang === "en" ? translateString(orig) : orig;
-    if (currentLang === "en" && parentId === "shutdownBtn" && orig.trim() === "关闭") {
-      target = "Stop";
-    }
+    const target = currentLang === "en" ? translateNodeText(node, orig) : orig;
     if (node.nodeValue !== target) node.nodeValue = target;
   }
 
@@ -717,7 +725,10 @@
     if (!observer) {
       observer = new MutationObserver(() => scheduleApply());
     }
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    observer.observe(document.body, {
+      childList: true, subtree: true, characterData: true,
+      attributes: true, attributeFilter: ["title", "placeholder"],
+    });
   }
 
   function setLang(lang) {

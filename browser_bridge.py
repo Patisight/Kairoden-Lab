@@ -42,7 +42,7 @@ if str(HERE) not in sys.path:
 
 import core  # noqa: E402
 
-PROFILE_DIR = HERE / "browser_profile"
+PROFILE_DIR = core.BROWSER_PROFILE_DIR
 THUMB_PATH = core.DATA_DIR / "browser_latest.png"
 LAUNCH_LOCK_PATH = core.DATA_DIR / ".browser_launch.lock"
 DEFAULT_PORT = 9222

@@ -19,6 +19,7 @@ import json
 import os
 import re
 import sqlite3
+import sys
 import tempfile
 import time
 from datetime import datetime, timedelta, timezone
@@ -27,10 +28,55 @@ from typing import Any
 
 PLATFORM_DIR = Path(__file__).resolve().parent
 INSTITUTE_ROOT = PLATFORM_DIR.parent
-DATA_DIR = PLATFORM_DIR / "data"
+
+
+def resolve_home_dir(platform_dir: Path | None = None) -> tuple[Path, str]:
+    """Resolve user data root (`data/`, `browser_profile/`, secrets) decoupled from program code.
+
+    Priority:
+      1. Explicit `KAIRODEN_HOME` (or legacy `STARHEAVEN_HOME`) environment variable -> ("env").
+      2. Portable / existing local data inside `platform_dir` (`data/starheaven.db`, `data/kairoden.db`,
+         or `browser_profile/`) -> ("portable"), guaranteeing zero migration risk for existing installs.
+      3. OS standard user data directory -> ("os-default"), keeping fresh git/ZIP upgrades completely safe.
+    """
+    pdir = (platform_dir or PLATFORM_DIR).resolve()
+    env_home = (os.getenv("KAIRODEN_HOME") or os.getenv("STARHEAVEN_HOME") or "").strip()
+    if env_home:
+        return Path(env_home).expanduser().resolve(), "env"
+    if (
+        (pdir / "data" / "starheaven.db").exists()
+        or (pdir / "data" / "kairoden.db").exists()
+        or (pdir / "browser_profile").exists()
+    ):
+        return pdir, "portable"
+    if os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+        return (base / "KairodenLab").resolve(), "os-default"
+    if sys.platform == "darwin":
+        return (Path.home() / "Library" / "Application Support" / "KairodenLab").resolve(), "os-default"
+    xdg = (os.environ.get("XDG_DATA_HOME") or "").strip()
+    base = Path(xdg).expanduser() if xdg else (Path.home() / ".local" / "share")
+    return (base / "kairoden-lab").resolve(), "os-default"
+
+
+HOME_DIR, HOME_SOURCE = resolve_home_dir(PLATFORM_DIR)
+DATA_DIR = HOME_DIR / "data"
 LEGACY_DB_PATH = DATA_DIR / "starheaven.db"
 DB_PATH = LEGACY_DB_PATH if LEGACY_DB_PATH.exists() else (DATA_DIR / "kairoden.db")
 LOG_DIR = DATA_DIR / "dispatch_logs"
+BROWSER_PROFILE_DIR = HOME_DIR / "browser_profile"
+
+
+def get_storage_info() -> dict[str, str]:
+    """Return resolved program and user-data directory paths for transparency in UI & logs."""
+    return {
+        "mode": HOME_SOURCE,
+        "platform_dir": str(PLATFORM_DIR),
+        "home_dir": str(HOME_DIR),
+        "data_dir": str(DATA_DIR),
+        "db_path": str(DB_PATH),
+        "browser_profile_dir": str(BROWSER_PROFILE_DIR),
+    }
 
 TZ_LOCAL = timezone(timedelta(hours=8))
 

@@ -32,10 +32,9 @@ from urllib.parse import parse_qs, quote, urlparse
 
 HERE = Path(__file__).resolve().parent
 WEB_DIR = HERE / "web"
-PID_FILE = core_pid = HERE / "data" / "server.pid"
 CHANGELOG_JSON_PATH = HERE / "ISSUES_AND_VERSIONS.json"
 CHANGELOG_MD_PATH = HERE / "CHANGELOG.md"
-PLATFORM_VERSION = "0.8.2.0-beta.1"
+PLATFORM_VERSION = "0.8.2.0-beta.2"
 
 _INSTANCE_MUTEX_HANDLE: Any = None
 _INSTANCE_LOCK_FH: Any = None
@@ -48,6 +47,8 @@ import dispatcher as disp_mod  # noqa: E402
 import browser_bridge as bb  # noqa: E402
 import steward as steward_mod  # noqa: E402
 import updater as updater_mod  # noqa: E402
+
+PID_FILE = core.DATA_DIR / "server.pid"
 
 DISPATCHER: disp_mod.AutoDispatcher | None = None
 _STEWARD_BADGE_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
@@ -403,7 +404,7 @@ def _acquire_single_instance_lock(port: int) -> bool:
     Windows (named mutex + msvcrt file lock) and macOS/Linux (fcntl.flock).
     """
     global _INSTANCE_MUTEX_HANDLE, _INSTANCE_LOCK_FH
-    lock_path = HERE / "data" / f"server_{port}.lock"
+    lock_path = core.DATA_DIR / f"server_{port}.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     if os.name == "nt":
         try:
@@ -685,6 +686,7 @@ class Handler(BaseHTTPRequestHandler):
                     "version": PLATFORM_VERSION,
                     "is_prerelease": updater_mod.is_prerelease(PLATFORM_VERSION),
                     "channel": ch,
+                    "storage": core.get_storage_info(),
                     "git": updater_mod.get_local_git_info(),
                 })
             except Exception as exc:
@@ -1553,6 +1555,7 @@ def main() -> int:
         DISPATCHER.start()
 
     print(f"[Kairoden Lab] Platform v{PLATFORM_VERSION} started: {url} ({'board-only' if args.no_dispatch else 'auto-dispatch enabled'})")
+    print(f"[Kairoden Lab] Data dir ({core.HOME_SOURCE}): {core.DATA_DIR}")
     print("[Kairoden Lab] Stop via UI '关闭平台', stop bat, or Ctrl+C.")
     if args.open:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()

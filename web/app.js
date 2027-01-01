@@ -2045,8 +2045,10 @@
     const applyBtn = el("button", "btn-subtle", "⬇ 一键 Git 更新");
     applyBtn.hidden = true;
     const updRes = el("div", "upd-result", "");
+    const updStorage = el("div", "upd-storage");
+    updStorage.hidden = true;
     updRow.append(repoInp, chSel, chkBtn, applyBtn);
-    updBar.append(updHead, updRow, updRes);
+    updBar.append(updHead, updRow, updRes, updStorage);
     body.appendChild(updBar);
 
     apiGet("/api/update/status").then((us) => {
@@ -2058,6 +2060,17 @@
         applyBtn.hidden = !(g.remote_url && !g.dirty);
       } else {
         gitMeta.textContent = "当前目录尚未初始化 Git（上传 GitHub 后即可一键远程拉取更新）";
+      }
+      const stg = us.storage || null;
+      if (stg && stg.data_dir) {
+        updStorage.hidden = false;
+        updStorage.textContent = "";
+        const modeMap = { env: "环境变量指定", portable: "便携原地模式", "os-default": "系统标准目录" };
+        const r1 = el("div", "upd-storage-row");
+        r1.append(el("span", "muted-text", "程序目录："), el("code", "", stg.platform_dir || "—"), el("span", "upd-storage-pill", modeMap[stg.mode] || stg.mode || ""));
+        const r2 = el("div", "upd-storage-row");
+        r2.append(el("span", "muted-text", "个人数据目录（更新不覆盖）："), el("code", "", stg.data_dir));
+        updStorage.append(r1, r2);
       }
     }).catch(() => { gitMeta.textContent = "未获取到本地 Git 状态"; });
 

@@ -33,7 +33,7 @@ _PRE_STAGE_ORDER = {"alpha": 1, "beta": 2, "preview": 3, "rc": 4}
 
 
 def is_prerelease(version: str) -> bool:
-    """Return True for Early Access / pre-release tags such as v0.8.2.0-beta.1 or v0.9.0-rc.1."""
+    """Return True for Early Access / pre-release tags such as v0.8.2.0-beta.2 or v0.9.0-rc.1."""
     return bool(_PRERELEASE_RE.search((version or "").strip()))
 
 
@@ -142,7 +142,7 @@ def _github_get_json(url: str, timeout: int = 12) -> Any:
         url,
         headers={
             "Accept": "application/vnd.github+json",
-            "User-Agent": "Kairoden-Lab/0.8.2.0-beta.1",
+            "User-Agent": "Kairoden-Lab/0.8.2.0-beta.2",
         },
         method="GET",
     )

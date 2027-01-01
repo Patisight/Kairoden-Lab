@@ -1,31 +1,20 @@
-# Kairoden Lab v0.8.2.0-beta.1 (Early Access)
+# Kairoden Lab v0.8.2.0-beta.2 (Early Access)
 
-> **Early Access / Pre-release**: Marked with a `-beta.1` suffix for real-world preview testing. Conservative users can stay on `v0.8.1.1` (Stable) by keeping the update channel set to **Stable**.
+> **Early Access / Pre-release**: Marked with `-beta.2` for real-world preview testing. Conservative users can remain on `v0.8.1.1` (Stable) by keeping the update channel set to **Stable**.
 
-## What Changed in v0.8.2.0-beta.1
+## What Changed in v0.8.2.0-beta.2
 
-- **Chinese ↔ English UI Switcher (`web/i18n.js`)**: Zero-dependency `EN` / `中文` toggle in the top-left header with `localStorage` persistence (`kairoden-lang`). Uses lossless original-string caching so switching back and forth never alters chat messages, Markdown bodies, code blocks, or file previews.
-- **English Steward & Changelog Support**: In English mode, Kairoden Steward replies in English (preserving JSON keys/IDs) and the Changelog modal displays `CHANGELOG.en.md`.
-- **Early Access (Beta) vs. Stable Update Channels (`updater.py`)**: Full pre-release SemVer ordering (`0.8.1.1 < 0.8.2.0-beta.1 < 0.8.2.0`), amber preview badge in the top-left corner, channel selector (`Stable` / `Early Access (Beta)`) in the update modal, and automatic `prerelease: true` tagging in GitHub Actions Releases.
-
-## Quick Start & Channel Switching
-
-1. Run `start.bat` (Windows) or `./start.sh` (macOS / Linux), then open `http://127.0.0.1:8787/`.
-2. Click `EN` / `中文` under the brand title to switch UI language immediately.
-3. Click the version badge to switch between **Stable** and **Early Access (Beta)** update checks.
+- **Program vs. User-Data Directory Separation (`KAIRODEN_HOME`)**: Added `resolve_home_dir()` (`KAIRODEN_HOME` override → existing portable `data/` or `browser_profile/` → OS standard user-data directory `%LOCALAPPDATA%\KairodenLab` / `~/Library/Application Support/KairodenLab` / `~/.local/share/kairoden-lab`). Covers `data/`, `starheaven.db`/`kairoden.db`, `server.pid`, port locks, and `browser_profile/`. Re-cloning or replacing a Release ZIP never touches user data. The update modal now displays the resolved Program Dir, User Data Dir, and active mode.
+- **i18n Polish Fixes**: Fixed `#shutdownBtn` keeping `"Stop"` when switching `EN → 中文`, and added `attributes: true` (`title`, `placeholder`) observation to `web/i18n.js` so dynamic tooltips (such as the Early Access version badge) translate immediately.
+- **License & Engine Scope (`MITNC-1.0`)**: Adopted canonical **MIT + NO CLAUDE License (MITNC-1.0)** (`LicenseRef-MITNC-1.0`) and removed the built-in `claude` CLI engine adapter (`antigravity`, `codex`, `codex_go`, `dsh`, `opencode`, and `zcode` remain supported).
 
 ---
 
 ## 中文说明（抢先体验版）
 
-> **抢先体验版（Pre-release）**：带 `-beta.1` 标识，供提前试用与问题反馈。希望保持稳妥的用户可在更新通道中保留 **正式版 (Stable)**（`v0.8.1.1`）。
+> **抢先体验版（Pre-release）**：带 `-beta.2` 标识，供提前试用与问题反馈。希望保持稳妥的用户可在更新通道保留 **正式版 (Stable)**（`v0.8.1.1`）。
 
-### 本版变更（v0.8.2.0-beta.1）
-- **零依赖中英文一键切换（`web/i18n.js`）**：左上角新增 **`EN` / `中文`** 切换胶囊（状态持久化在 `kairoden-lang`）。采用原始文本缓存，切换无损可逆，且严格跳过群聊正文、Markdown、代码块与文件预览内容。
-- **双语管家与英文更新日志**：英文模式下，Kairoden Steward 自动按英文回复（保留 JSON 键名与 ID），版本弹窗「Full Markdown」直接加载 `CHANGELOG.en.md`。
-- **正式版 / 抢先体验版双通道更新（`updater.py`）**：补齐预发布语义版本排序（`0.8.1.1 < 0.8.2.0-beta.1 < 0.8.2.0`）、左上角琥珀色测试版徽标、版本弹窗通道下拉框（正式版 / 抢先体验版），以及 GitHub Actions 自动识别预发布标签并标记 `Pre-release`。
-
-### 快速体验
-1. 运行 `start.bat`（Windows）或 `./start.sh`（macOS / Linux），访问 `http://127.0.0.1:8787/`。
-2. 点击左上角 **`EN` / `中文`** 无刷新切换中英文界面。
-3. 点击版本号可切换 **正式版 (Stable)** 与 **抢先体验版 (Beta)** 检查更新。
+### 本版变更（v0.8.2.0-beta.2）
+- **程序目录与个人数据目录彻底分离（`KAIRODEN_HOME`）**：新增 `resolve_home_dir()`，按「`KAIRODEN_HOME` 环境变量 → 原有便携 `data/` / `browser_profile/` 自动兼容 → 系统标准用户数据目录」三级解析，统一托管数据库、密钥、PID、端口锁、日志与共享浏览器登录态，重克隆或覆盖 ZIP 升级绝不丢数据；更新弹窗直接显示当前程序目录、个人数据目录与运行模式。
+- **双语切换细节修复**：修复左下角退出按钮 `关闭 → Stop → 关闭` 往返时误覆盖原文的问题；`MutationObserver` 增加 `title` / `placeholder` 属性监听，确保动态悬浮提示在英文模式下实时翻译。
+- **协议与引擎收敛（`MITNC-1.0`）**：采用标准 **MIT + NO CLAUDE License (MITNC-1.0)** 协议（`LicenseRef-MITNC-1.0`），并移除内置 `claude` CLI 引擎适配器（保留 `antigravity`、`codex`、`codex_go`、`dsh`、`opencode`、`zcode` 六大引擎）。

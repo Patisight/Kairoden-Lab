@@ -2,9 +2,18 @@
 
 [简体中文台账](CHANGELOG.md) | **English**
 
-> **Current Version**: `v0.8.2.0-beta.1` (2027-01-01 · Early Access)  
+> **Current Version**: `v0.8.2.0-beta.2` (2027-01-01 · Early Access)  
 > **Versioning Scheme**: Pre-1.0 four-part semantic versioning `v0.<milestone>.<feature>.<patch>` (pre-releases append `-beta.N` / `-rc.N`)  
 > **Machine-Readable Ledger**: [ISSUES_AND_VERSIONS.json](ISSUES_AND_VERSIONS.json)
+
+---
+
+## v0.8.2.0-beta.2 · 2027-01-01 · Early Access: User-Data Separation, MITNC-1.0 & i18n Fixes
+
+- **License Update (`I-63`)**: Switched `LICENSE` and README notices to canonical **MIT + NO CLAUDE License (MITNC-1.0)** (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`), excluding Anthropic, PBC and its affiliates, crawlers, tools, products, and services, with mandatory flow-down and EU DSM Article 4(3) TDM opt-out.
+- **Engine Scope Cleanup (`I-64`)**: Removed the built-in `claude` CLI adapter from `core.py`, `dispatcher.py`, `stream_parser.py`, and UI selectors/cards (6 supported engines remain: `antigravity`, `codex`, `codex_go`, `dsh`, `opencode`, `zcode`), backed by a regression assertion.
+- **Program vs. User-Data Separation (`I-65`)**: Added `resolve_home_dir()` (`KAIRODEN_HOME` env override → existing portable `data/` / `browser_profile/` → OS standard user-data directory) covering DB, secrets, PID, port lock, logs, and browser profile. The update modal and startup logs display active paths and mode.
+- **i18n Round-Trip & Dynamic Attribute Fixes (`I-66`)**: Fixed `#shutdownBtn` keeping `"Stop"` when toggled back to Chinese, and observed `title`/`placeholder` attribute mutations so dynamic tooltips translate immediately in English mode.
 
 ---
 

@@ -719,6 +719,8 @@ class PlatformTests(unittest.TestCase):
         i18n_js = (plat / "web" / "i18n.js").read_text(encoding="utf-8")
         self.assertIn("KairodenI18n", i18n_js)
         self.assertIn("kairoden-lang", i18n_js)
+        self.assertIn("translateNodeText", i18n_js)
+        self.assertIn('attributeFilter: ["title", "placeholder"]', i18n_js)
         idx_html = (plat / "web" / "index.html").read_text(encoding="utf-8")
         self.assertIn('id="langBtn"', idx_html)
         self.assertIn("/static/i18n.js", idx_html)
@@ -736,6 +738,33 @@ class PlatformTests(unittest.TestCase):
             self.assertIn("natural, clear English", seen_sys[-1])
         finally:
             st._TEST_LLM_FN = prev_hook
+
+    def test_v082_home_dir_separation(self):
+        fake_plat = self.root / "app_code"
+        fake_plat.mkdir()
+        custom_home = self.root / "my_user_data"
+        # 1) Explicit KAIRODEN_HOME wins over everything
+        with patch.dict(os.environ, {"KAIRODEN_HOME": str(custom_home)}, clear=False):
+            h, src = core.resolve_home_dir(fake_plat)
+            self.assertEqual(h, custom_home.resolve())
+            self.assertEqual(src, "env")
+        # 2) Fresh install with no env and no local data falls back to OS standard dir
+        clean_env = {k: v for k, v in os.environ.items() if k not in ("KAIRODEN_HOME", "STARHEAVEN_HOME")}
+        with patch.dict(os.environ, clean_env, clear=True):
+            h_os, src_os = core.resolve_home_dir(fake_plat)
+            self.assertEqual(src_os, "os-default")
+            self.assertNotEqual(h_os, fake_plat.resolve())
+            self.assertIn("kairoden", h_os.name.lower())
+        # 3) Existing local DB or browser_profile triggers zero-migration portable mode
+        (fake_plat / "data").mkdir()
+        (fake_plat / "data" / "kairoden.db").write_bytes(b"")
+        with patch.dict(os.environ, clean_env, clear=True):
+            h_port, src_port = core.resolve_home_dir(fake_plat)
+            self.assertEqual(h_port, fake_plat.resolve())
+            self.assertEqual(src_port, "portable")
+        info = core.get_storage_info()
+        for k in ("mode", "platform_dir", "home_dir", "data_dir", "db_path", "browser_profile_dir"):
+            self.assertIn(k, info)
 
 if __name__=="__main__":
     unittest.main()

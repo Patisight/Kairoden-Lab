@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-> **Current Version**: `v0.8.2.0-beta.1` (Early Access · Pre-1.0 · 2027-01-01)  
+> **Current Version**: `v0.8.2.0-beta.2` (Early Access · Pre-1.0 · 2027-01-01)  
 > **License**: [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`)  
 > *Notice: Licensed under **MITNC-1.0** — grants MIT-style permissions to everyone except Excluded Parties (**Anthropic, PBC**, its Affiliates, crawlers, software tools, products, and services, including **Claude, Claude Code, and ClaudeBot**), with a mandatory flow-down clause and EU DSM Article 4(3) TDM opt-out. Note: Because it excludes a specific entity, MITNC-1.0 is classified as a source-available license rather than an OSI-approved open-source license.*
 > **Stack**: Zero-dependency Python 3.11+ stdlib + SQLite WAL + Vanilla HTML/CSS/JS + Local Chrome/Edge CDP + MCP
@@ -52,9 +52,14 @@ python3 -u server.py --port 8787 --open
 
 Open `http://127.0.0.1:8787/`, visit **Member Settings → Local Engine Discovery**, and click `+ New Member` for any detected agent.
 
-### Updating (Zero-Server)
+### Updating & User-Data Isolation (Zero-Server)
 
-- **In-app**: Click the version badge (`v0.8.1.1`) → **Check Updates** → **Git Update**;
+- **Program vs. User-Data Separation (`KAIRODEN_HOME`)**:
+  - Set `KAIRODEN_HOME` to store your SQLite DB, API secrets, dispatch logs, and shared browser profile in any dedicated directory;
+  - Existing portable installs with local `data/kairoden.db`, `data/starheaven.db`, or `browser_profile/` continue running in place (**Portable Mode**) with zero migration risk;
+  - Fresh installs default to your OS user-data directory (Windows: `%LOCALAPPDATA%\KairodenLab\`, macOS: `~/Library/Application Support/KairodenLab/`, Linux: `$XDG_DATA_HOME/kairoden-lab/` or `~/.local/share/kairoden-lab/`), so replacing or re-cloning the code folder **never touches your data**.
+  - Open the top-left version modal to inspect the active Program Dir, User Data Dir, and storage mode.
+- **In-app**: Click the version badge → choose **Stable** or **Early Access (Beta)** → **Check Updates** → **Git Update**;
 - **CLI**: Run `update.bat` (Windows) or `./update.sh` (macOS / Linux).
 
 ---
