@@ -15,7 +15,6 @@
     antigravity: "Antigravity",
     codex: "Codex",
     opencode: "OpenCode",
-    claude: "Claude Code",
     zcode: "ZCode",
   };
   const SWATCHES = ["#8b5cf6", "#10a37f", "#f59e0b", "#3b82f6", "#ec4899", "#06b6d4", "#ef4444", "#84cc16"];
@@ -141,11 +140,6 @@
     if (m.engine === "opencode") {
       if (m.mode === "plan") return { text: "只读规划", cls: "ro" };
       return { text: "全自动", cls: "" };
-    }
-    if (m.engine === "claude") {
-      if (m.mode === "bypassPermissions") return { text: "全自动", cls: "" };
-      if (m.mode === "plan") return { text: "只读规划", cls: "ro" };
-      return { text: m.mode || "自动编辑", cls: "mid" };
     }
     if (m.mode === "yolo") return { text: "Yolo 全开", cls: "" };
     if (m.mode === "plan") return { text: "只读", cls: "ro" };
@@ -2643,9 +2637,8 @@
         { id: "codex", name: "Codex (OpenAI)", ph: "自动探测，或填入 codex 可执行文件完整路径" },
         { id: "dsh", name: "DeepSeek Harness (dsh)", ph: "自动探测，或填入 dsh / dsh.cmd 路径" },
         { id: "opencode", name: "OpenCode (opencode)", ph: "自动探测，或填入 opencode 可执行文件路径" },
-        { id: "claude", name: "Claude Code (claude)", ph: "自动探测，或填入 claude 可执行文件路径" },
         { id: "zcode", name: "ZCode (zcode.cjs / zcode)", ph: "自动探测，或填入 zcode.cjs / zcode 路径" },
-        { id: "browser", name: "共享研究浏览器 (Chrome/Edge)", ph: "自动探测，或填入 chrome / msedge 路径", full: true },
+        { id: "browser", name: "共享研究浏览器 (Chrome/Edge)", ph: "自动探测，或填入 chrome / msedge 路径" },
       ];
       engineOrder.forEach((eg) => {
         const pInfo = eg.id === "browser" ? null : (probeMap[eg.id] || {});
@@ -2828,7 +2821,7 @@
       const mSel = $("mmModel");
       mSel.textContent = "";
       let list = [{ value: "", label: "默认（CLI 当前配置）" }];
-      if (eng === "codex" || follow || eng === "opencode" || eng === "claude") {
+      if (eng === "codex" || follow || eng === "opencode") {
         list = list.concat((cat[eng]?.models || []).map((m) => ({ value: m.id, label: m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id })));
       } else if (eng === "antigravity") {
         list = list.concat(((cat.antigravity && cat.antigravity.models) || []).map((m) => ({ value: m.id, label: m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id })));
@@ -2863,10 +2856,10 @@
       const opts = cat[eng]?.models?.find(x=>x.id===($("mmModel").value || cat[eng].default_model))?.efforts;
       for (const opt of effSel.options) opt.disabled = !!(opt.value && opts?.length && !opts.includes(opt.value));
       if (effSel.selectedOptions[0]?.disabled) effSel.value="";
-      const locked = ["zcode", "opencode", "claude"].includes(eng) || (eng === "antigravity" && EFF_SUFFIX_RE.test($("mmModel").value || ""));
+      const locked = ["zcode", "opencode"].includes(eng) || (eng === "antigravity" && EFF_SUFFIX_RE.test($("mmModel").value || ""));
       effSel.disabled = locked;
       if (locked) effSel.value = "";
-      $("mmEffortLabel").textContent = eng === "antigravity" ? "思考强度（带档位后缀模型自动锁定）" : (["zcode", "opencode", "claude"].includes(eng) ? "思考强度（该引擎无独立参数）" : (eng === "dsh" ? "思考强度（依 DSH 模型支持）" : "思考强度"));
+      $("mmEffortLabel").textContent = eng === "antigravity" ? "思考强度（带档位后缀模型自动锁定）" : (["zcode", "opencode"].includes(eng) ? "思考强度（该引擎无独立参数）" : (eng === "dsh" ? "思考强度（依 DSH 模型支持）" : "思考强度"));
     };
     $("mmModel").onchange = syncEffortLock;
     syncEffortLock();

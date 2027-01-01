@@ -782,57 +782,6 @@ def parse_opencode_line(line: str, project_root: str = "") -> tuple[list[dict[st
     return out, info
 
 
-def parse_claude_line(line: str, project_root: str = "") -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Parse one stream-json line from `claude -p ... --output-format stream-json --verbose`."""
-    s = (line or "").strip()
-    if not s.startswith("{"):
-        return [], {}
-    try:
-        ev = json.loads(s)
-    except Exception:
-        return [], {}
-    if not isinstance(ev, dict):
-        return [], {}
-    out: list[dict[str, Any]] = []
-    info: dict[str, Any] = {}
-    sid = str(ev.get("session_id") or "")
-    if sid:
-        info["session_id"] = sid
-    etype = str(ev.get("type") or "").lower()
-    if etype == "system" and ev.get("subtype") == "init":
-        out.append(make_event("status", "Claude Code 已启动", f"模型: {ev.get('model') or '默认'}", "active"))
-    elif etype == "assistant":
-        msg = ev.get("message") if isinstance(ev.get("message"), dict) else {}
-        for block in (msg.get("content") or []):
-            if not isinstance(block, dict):
-                continue
-            btype = block.get("type")
-            if btype == "text" and str(block.get("text") or "").strip():
-                txt = str(block["text"]).strip()
-                info["text"] = txt
-                out.append(make_event("narration", "生成回复", txt, "done"))
-            elif btype == "tool_use":
-                tname = str(block.get("name") or "tool")
-                inp = block.get("input") if isinstance(block.get("input"), dict) else {}
-                detail = ", ".join(f"{k}={_clip(v, 40)}" for k, v in list(inp.items())[:3])
-                out.append(make_event("tool", f"调用 {tname}", detail, "active"))
-    elif etype == "result":
-        res_txt = str(ev.get("result") or "").strip()
-        if res_txt:
-            info["final_text"] = res_txt
-        u = ev.get("usage") if isinstance(ev.get("usage"), dict) else {}
-        if u:
-            info["usage"] = {
-                "input_tokens": int(u.get("input_tokens") or 0),
-                "cached_tokens": int(u.get("cache_read_input_tokens") or 0),
-                "output_tokens": int(u.get("output_tokens") or 0),
-            }
-        if ev.get("is_error"):
-            info["error"] = res_txt or str(ev.get("error") or "Claude Code 执行失败")
-            out.append(make_event("error", "报错", _clip(info["error"], 240), "error"))
-    return out, info
-
-
 def truncate_log_file(path: Path, max_kb: int = 1500) -> int:
     if not path.is_file():
         return 0

@@ -34,7 +34,7 @@ LOG_DIR = DATA_DIR / "dispatch_logs"
 
 TZ_LOCAL = timezone(timedelta(hours=8))
 
-VALID_ENGINES = ("antigravity", "codex", "zcode", "codex_go", "dsh", "opencode", "claude")
+VALID_ENGINES = ("antigravity", "codex", "zcode", "codex_go", "dsh", "opencode")
 VALID_STATUSES = ("backlog", "todo", "in_progress", "review", "blocked", "done")
 VALID_PRIORITIES = ("P0", "P1", "P2", "P3")
 VALID_MSG_TYPES = ("note", "task", "handoff", "review", "decision", "question")
@@ -108,7 +108,6 @@ ENGINE_DEFAULT_COLORS = {
     "codex": "#10a37f",
     "zcode": "#f59e0b",
     "opencode": "#06b6d4",
-    "claude": "#d97706",
 }
 
 ENGINE_DEFAULT_MODE = {
@@ -117,7 +116,6 @@ ENGINE_DEFAULT_MODE = {
     "codex": "danger-full-access",
     "zcode": "yolo",
     "opencode": "auto",
-    "claude": "bypassPermissions",
 }
 
 SPECIAL_SENDERS = {"user", "system"}

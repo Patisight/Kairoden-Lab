@@ -620,32 +620,27 @@ class PlatformTests(unittest.TestCase):
             self.assertIsNone(_re.search(r"sk-[A-Za-z0-9]{20,}", txt), f"疑似密钥残留于 {p.name}")
         self.assertGreaterEqual(checked, 15)
 
-    def test_v081_custom_engine_paths_and_opencode_claude_discovery(self):
+    def test_v081_custom_engine_paths_and_opencode_discovery(self):
         import dispatcher as disp
         import local_engines as local
         fake_oc = self.root / "fake_opencode.bat"
-        fake_cl = self.root / "fake_claude.bat"
         fake_dsh = self.root / "fake_dsh.cmd"
-        for fp in (fake_oc, fake_cl, fake_dsh):
+        for fp in (fake_oc, fake_dsh):
             fp.write_text("@echo 1.2.3\n", encoding="utf-8")
-        core.set_platform_config({"engine_paths": {"opencode": str(fake_oc), "claude": str(fake_cl), "dsh": str(fake_dsh)}})
+        core.set_platform_config({"engine_paths": {"opencode": str(fake_oc), "dsh": str(fake_dsh)}})
         with patch.object(disp, "_probe_version", return_value="1.2.3"):
             oc = disp.discover_opencode()
-            cl = disp.discover_claude()
             self.assertTrue(oc["available"])
             self.assertEqual(Path(oc["path"]).resolve(), fake_oc.resolve())
-            self.assertTrue(cl["available"])
-            self.assertEqual(Path(cl["path"]).resolve(), fake_cl.resolve())
         dp = local.dsh_probe(disp._custom_engine_bin("dsh"))
         self.assertTrue(dp["available"])
         self.assertEqual(Path(dp["path"]).resolve(), fake_dsh.resolve())
-        # Verify opencode & claude are valid engines when creating custom members
+        # Verify opencode is valid while claude/Anthropic engine is strictly excluded
         m_oc = core.upsert_member({"id": "oc-1", "name": "OpenCode", "engine": "opencode", "is_new": True})
-        m_cl = core.upsert_member({"id": "cl-1", "name": "Claude", "engine": "claude", "is_new": True})
         self.assertEqual(m_oc["engine"], "opencode")
-        self.assertEqual(m_cl["engine"], "claude")
+        self.assertNotIn("claude", core.VALID_ENGINES)
 
-    def test_v081_opencode_and_claude_stream_parsers(self):
+    def test_v081_opencode_stream_parser(self):
         import stream_parser as sp
         evs_o, info_o = sp.parse_opencode_line(json.dumps({
             "type": "text", "sessionID": "oc-sess-42", "part": {"type": "text", "text": "OpenCode 结论完成"}
@@ -658,19 +653,6 @@ class PlatformTests(unittest.TestCase):
         }))
         self.assertEqual(info_ou["usage"]["input_tokens"], 1200)
         self.assertEqual(info_ou["usage"]["cached_tokens"], 500)
-
-        evs_c, info_c = sp.parse_claude_line(json.dumps({
-            "type": "assistant", "session_id": "cl-sess-99",
-            "message": {"content": [{"type": "tool_use", "name": "Read", "input": {"path": "a.md"}}, {"type": "text", "text": "Claude 分析完成"}]}
-        }))
-        self.assertEqual(info_c["session_id"], "cl-sess-99")
-        self.assertEqual(info_c["text"], "Claude 分析完成")
-        self.assertTrue(any(e["kind"] == "tool" for e in evs_c))
-        _, info_cr = sp.parse_claude_line(json.dumps({
-            "type": "result", "result": "最终输出", "usage": {"input_tokens": 900, "output_tokens": 210}
-        }))
-        self.assertEqual(info_cr["final_text"], "最终输出")
-        self.assertEqual(info_cr["usage"]["output_tokens"], 210)
 
     def test_v081_updater_semver_repo_parse_and_dirty_guard(self):
         import updater as upd

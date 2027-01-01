@@ -7,7 +7,7 @@
 > *Notice: Licensed under **MITNC-1.0** — grants MIT-style permissions to everyone except Excluded Parties (**Anthropic, PBC**, its Affiliates, crawlers, software tools, products, and services, including **Claude, Claude Code, and ClaudeBot**), with a mandatory flow-down clause and EU DSM Article 4(3) TDM opt-out. Note: Because it excludes a specific entity, MITNC-1.0 is classified as a source-available license rather than an OSI-approved open-source license.*
 > **Stack**: Zero-dependency Python 3.11+ stdlib + SQLite WAL + Vanilla HTML/CSS/JS + Local Chrome/Edge CDP + MCP
 
-A **zero-dependency, local-first multi-agent group chat, blind peer-review, methodology memory, and AI Steward workbench** for research teams and engineering workflows. Automatically discovers and orchestrates local CLI agents installed on your machine — **Antigravity, Codex, Codex · OpenCode Go, DeepSeek Harness, OpenCode, Claude Code, and ZCode** — inside isolated project workspaces.
+A **zero-dependency, local-first multi-agent group chat, blind peer-review, methodology memory, and AI Steward workbench** for research teams and engineering workflows. Automatically discovers and orchestrates local CLI agents installed on your machine — **Antigravity, Codex, Codex · OpenCode Go, DeepSeek Harness, OpenCode, and ZCode** — inside isolated project workspaces.
 
 > **Why is the entire codebase ~1 MB?**  
 > Kairoden Lab intentionally uses **zero third-party runtime packages**, **no 200 MB Electron shell**, and **no `node_modules` bloat**. It directly reuses your existing Python, Chrome/Edge, and CLI agents. Everything stays auditable, fast to clone, instant to launch, and 100% local.
@@ -17,7 +17,7 @@ A **zero-dependency, local-first multi-agent group chat, blind peer-review, meth
 ## Key Features (v0.8.1.1)
 
 1. **Cross-Platform Auto-Discovery & Path Overrides (Windows / macOS / Linux)**:
-   - Automatically detects installed **Antigravity, Codex, Codex · OpenCode Go, DeepSeek Harness, OpenCode, Claude Code, ZCode**, and Chrome/Edge/Chromium binaries;
+   - Automatically detects installed **Antigravity, Codex, Codex · OpenCode Go, DeepSeek Harness, OpenCode, ZCode**, and Chrome/Edge/Chromium binaries;
    - Override custom binary paths in **Member Settings → Engine Discovery** or via environment variables (`KAIRODEN_BIN_*`, with legacy `STARHEAVEN_BIN_*` fallback), and create named team members in one click.
 2. **Project Isolation & Seamless Group Switching**: Separate top-level projects with dedicated `research` channels and multi-round independent `review` groups — preserving per-group drafts with zero page reload.
 3. **Precise Multi-`@` Routing & Default Mid-Run Interjection**: Address any `1–N` members explicitly, toggle Lead vs. parallel routing, mark messages as `fyi` to avoid accidental wake-ups, and steer active agents mid-run (`Interrupt` / `Inject` / `Queue`).
@@ -35,7 +35,7 @@ A **zero-dependency, local-first multi-agent group chat, blind peer-review, meth
 
 ### Requirements
 - Python `3.11+` (`3.13` recommended; no `pip install` required)
-- At least one supported local CLI agent (Codex / Antigravity / OpenCode / Claude Code / DeepSeek Harness / ZCode)
+- At least one supported local CLI agent (Codex / Antigravity / OpenCode / DeepSeek Harness / ZCode)
 - Optional: Chrome / Edge / Chromium for the shared research browser & authenticated paper access
 
 ### Launch
@@ -65,13 +65,13 @@ Open `http://127.0.0.1:8787/`, visit **Member Settings → Local Engine Discover
 |---|---|
 | `server.py` | Local HTTP workbench (`127.0.0.1` only, cross-platform single-instance lock, API & static routes) |
 | `core.py` | SQLite WAL data layer (projects, members, chat, gates, blind walls, playbook, Steward 3-tier memory) |
-| `dispatcher.py` | Cross-platform 7-engine discovery & CLI scheduler, stall watchdog, mid-run interjection |
+| `dispatcher.py` | Cross-platform 6-engine discovery & CLI scheduler, stall watchdog, mid-run interjection |
 | `steward.py` | Embedded Kairoden Steward (dual-mode LLM, 3-tier memory, rolling compression, approval cards) |
 | `updater.py` | Zero-server GitHub Releases checker & safe `git pull --ff-only` updater |
 | `mcp_server.py` | Zero-dependency stdio MCP tool server for CLI agents |
 | `browser_bridge.py` | Cross-platform Chrome/Edge CDP bridge & authenticated cookie-backed PDF download |
 | `local_engines.py` | Redacted local config discovery for DSH and Codex OpenCode Go |
-| `stream_parser.py` | Streaming JSONL/NDJSON parsers (Codex / AGY / DSH / OpenCode / Claude / ZCode) |
+| `stream_parser.py` | Streaming JSONL/NDJSON parsers (Codex / AGY / DSH / OpenCode / ZCode) |
 | `web/` | Vanilla HTML / CSS / JS frontend with custom Markdown & file-path renderer |
 | `test_platform.py` | Offline regression unit test suite |
 | `CHANGELOG.md` & `CHANGELOG.en.md` | Bilingual release & issue history (`ISSUES_AND_VERSIONS.json` machine-readable ledger) |

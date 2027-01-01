@@ -51,7 +51,6 @@ ENGINE_LABELS = {
     "antigravity": "Antigravity",
     "codex": "Codex",
     "opencode": "OpenCode",
-    "claude": "Claude Code",
     "zcode": "ZCode",
 }
 
@@ -69,11 +68,6 @@ PERMISSION_PRESETS: dict[str, list[dict[str, Any]]] = {
     "opencode": [
         {"mode": "auto", "label": "全自动执行（推荐）", "desc": "无交互运行模式，由 OpenCode 默认权限配置控制"},
         {"mode": "plan", "label": "只读规划", "desc": "使用 plan agent 仅分析讨论，不改文件"},
-    ],
-    "claude": [
-        {"mode": "bypassPermissions", "label": "全自动免审批（推荐）", "desc": "等价 --permission-mode bypassPermissions，工具与命令直接放行"},
-        {"mode": "acceptEdits", "label": "自动接受编辑", "desc": "允许自动改文件，高危命令受控"},
-        {"mode": "plan", "label": "只读规划", "desc": "仅分析规划，不直接写盘"},
     ],
     "zcode": [
         {"mode": "yolo", "label": "Yolo / 全自动（推荐）", "desc": "工具与 Shell 直接执行，无确认阻塞"},
@@ -279,33 +273,6 @@ def list_opencode_models(exe_path: str = "") -> dict[str, Any]:
         except Exception:
             pass
     return {"models": models[:80], "efforts": []}
-
-
-def discover_claude() -> dict[str, Any]:
-    candidates: list[str] = []
-    custom = _custom_engine_bin("claude")
-    if custom:
-        candidates.append(custom)
-    which_p = shutil.which("claude")
-    if which_p:
-        candidates.append(which_p)
-    if os.name == "nt":
-        appdata = os.environ.get("APPDATA", "")
-        if appdata:
-            candidates.append(os.path.join(appdata, "npm", "claude.cmd"))
-        candidates.append(str(Path.home() / ".local/bin/claude.exe"))
-    else:
-        candidates.extend([
-            str(Path.home() / ".local/bin/claude"),
-            str(Path.home() / ".npm-global/bin/claude"),
-            "/opt/homebrew/bin/claude",
-            "/usr/local/bin/claude",
-        ])
-    valid = [p for p in candidates if p and os.path.isfile(p)]
-    if not valid:
-        return {"available": False, "path": "", "version": "", "reason": "未找到 claude CLI（安装 Claude Code 后自动识别）"}
-    exe = valid[0]
-    return {"available": True, "path": exe, "version": _probe_version([exe, "--version"])}
 
 
 def discover_zcode() -> dict[str, Any]:
@@ -865,7 +832,6 @@ class AutoDispatcher:
             "codex": discover_codex(),
             "antigravity": discover_antigravity(),
             "opencode": discover_opencode(),
-            "claude": discover_claude(),
             "zcode": discover_zcode(),
         }
         probe["codex_go"] = dict(probe["codex"])
@@ -873,21 +839,12 @@ class AutoDispatcher:
         codex_cat = list_codex_models_and_defaults()
         agy_cat = list_agy_models(probe["antigravity"].get("path", ""))
         oc_cat = list_opencode_models(probe["opencode"].get("path", ""))
-        claude_cat = {
-            "models": [
-                {"id": "claude-sonnet-4-5", "name": "Claude Sonnet 4.5"},
-                {"id": "claude-opus-4-1", "name": "Claude Opus 4.1"},
-                {"id": "claude-haiku-4-5", "name": "Claude Haiku 4.5"},
-            ],
-            "efforts": [],
-        }
         with self._lock:
             self._probe_cache = probe
             self._model_catalog = {
                 "codex": codex_cat,
                 "antigravity": agy_cat,
                 "opencode": oc_cat,
-                "claude": claude_cat,
             }
         return probe
 
@@ -976,11 +933,6 @@ class AutoDispatcher:
             if not info.get("available"):
                 raise ValueError("未找到 opencode CLI")
             exe = info["path"]
-        elif engine == "claude":
-            info = discover_claude()
-            if not info.get("available"):
-                raise ValueError("未找到 claude CLI")
-            exe = info["path"]
         else:
             info = discover_zcode()
             if not info.get("available"):
@@ -997,8 +949,6 @@ class AutoDispatcher:
             argv = [exe] + (["--resume",sid] if sid else [])
         elif engine=="opencode":
             argv = [exe] + (["-s", sid] if sid else [])
-        elif engine=="claude":
-            argv = [exe] + (["--resume", sid] if sid else [])
         else:
             argv = ([info["node_path"]] if info.get("mode")=="bundle" else []) + [info["path"],"--cwd",proot]
             if sid:
@@ -2557,40 +2507,6 @@ class AutoDispatcher:
                 resp = ("\n\n".join(texts) if texts else ("" if parsed_any else out)).strip()
                 return RunResult(rc, resp, sid, err, timed_out=timed_out, cancelled=cancelled, usage=usage_obj or None)
 
-            if engine == "claude":
-                info = discover_claude()
-                if not info.get("available"):
-                    return RunResult(-1, "", "", info.get("reason", "Claude Code CLI 不可用"))
-                mode = "plan" if read_only_ping else str(member.get("mode") or "bypassPermissions")
-                cmd = [info["path"], "-p", prompt, "--output-format", "stream-json", "--verbose", "--permission-mode", mode]
-                cl_model = str(member.get("model") or "").strip()
-                if cl_model:
-                    cmd += ["--model", cl_model]
-                if session_id:
-                    cmd += ["--resume", session_id]
-                rc, out, err, timed_out, cancelled = self._run_subprocess(cmd, proot, env, log_path, timeout_sec, mid, engine, job_id)
-                sid = session_id
-                texts = []
-                final_txt = ""
-                usage_obj = {}
-                parsed_any = False
-                for ln in out.splitlines():
-                    evs, cinfo = sp.parse_claude_line(ln, proot)
-                    if evs or cinfo:
-                        parsed_any = True
-                    if cinfo.get("session_id"):
-                        sid = str(cinfo["session_id"])
-                    if cinfo.get("text"):
-                        texts.append(str(cinfo["text"]))
-                    if cinfo.get("final_text"):
-                        final_txt = str(cinfo["final_text"])
-                    if cinfo.get("usage"):
-                        usage_obj = cinfo["usage"]
-                    if cinfo.get("error"):
-                        err = (err + "\n" + str(cinfo["error"])).strip()
-                resp = (final_txt or ("\n\n".join(texts) if texts else ("" if parsed_any else out))).strip()
-                return RunResult(rc, resp, sid, err, timed_out=timed_out, cancelled=cancelled, usage=usage_obj or None)
-
             return RunResult(-1, "", "", f"未知引擎：{engine}")
         except (ValueError, OSError, KeyError, TypeError) as exc:
             return RunResult(-1, "", "", str(exc))
@@ -2693,10 +2609,6 @@ class AutoDispatcher:
                                     self._append_event(job_id, ev, ev_path, cwd)
                             elif engine == "opencode":
                                 evs, _ = sp.parse_opencode_line(line, cwd)
-                                for ev in evs:
-                                    self._append_event(job_id, ev, ev_path, cwd)
-                            elif engine == "claude":
-                                evs, _ = sp.parse_claude_line(line, cwd)
                                 for ev in evs:
                                     self._append_event(job_id, ev, ev_path, cwd)
                         else:

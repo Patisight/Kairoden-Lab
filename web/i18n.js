@@ -525,7 +525,6 @@
     "自动探测，或填入 codex 可执行文件完整路径": "Auto-detected, or enter custom codex binary path",
     "自动探测，或填入 dsh / dsh.cmd 路径": "Auto-detected, or enter custom dsh binary path",
     "自动探测，或填入 opencode 可执行文件路径": "Auto-detected, or enter custom opencode binary path",
-    "自动探测，或填入 claude 可执行文件路径": "Auto-detected, or enter custom claude binary path",
     "自动探测，或填入 zcode.cjs / zcode 路径": "Auto-detected, or enter custom zcode path",
     "自动探测，或填入 chrome / msedge 路径": "Auto-detected, or enter custom Chrome/Edge path",
     "例如：docs/manuscript/main.pdf": "e.g. docs/manuscript/main.pdf",
