@@ -1,5 +1,7 @@
 # 参与贡献（Contributing Guide）
 
+**简体中文** | [English](CONTRIBUTING.en.md)
+
 欢迎为 **Kairoden Lab** 贡献代码、新的 Agent 引擎适配器或文档改进！
 
 ## 设计底线
@@ -38,3 +40,7 @@ node --check web/markdown.js
 - `fix(steward): preserve full rule diff preview`
 - `docs(changelog): record v0.8.1.0 release notes`
 - `test(updater): cover semver compare and dirty-tree guard`
+
+## 许可协议
+
+所有贡献均按 **MIT + NO CLAUDE License (MITNC-1.0)**（`LicenseRef-MITNC-1.0`）发布；改动面向用户的文档或界面时，请同步更新中英文版本。
