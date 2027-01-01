@@ -34,7 +34,7 @@ HERE = Path(__file__).resolve().parent
 WEB_DIR = HERE / "web"
 CHANGELOG_JSON_PATH = HERE / "ISSUES_AND_VERSIONS.json"
 CHANGELOG_MD_PATH = HERE / "CHANGELOG.md"
-PLATFORM_VERSION = "0.8.2.0-beta.2"
+PLATFORM_VERSION = "0.8.2.0-beta.3"
 
 _INSTANCE_MUTEX_HANDLE: Any = None
 _INSTANCE_LOCK_FH: Any = None
@@ -47,6 +47,7 @@ import dispatcher as disp_mod  # noqa: E402
 import browser_bridge as bb  # noqa: E402
 import steward as steward_mod  # noqa: E402
 import updater as updater_mod  # noqa: E402
+import plugins as plugins_mod  # noqa: E402
 
 PID_FILE = core.DATA_DIR / "server.pid"
 
@@ -689,6 +690,13 @@ class Handler(BaseHTTPRequestHandler):
                     "storage": core.get_storage_info(),
                     "git": updater_mod.get_local_git_info(),
                 })
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, status=400)
+            return
+
+        if path == "/api/plugins":
+            try:
+                self._send_json({"ok": True, "plugins": plugins_mod.list_plugins()})
             except Exception as exc:
                 self._send_json({"error": str(exc)}, status=400)
             return
@@ -1445,6 +1453,22 @@ class Handler(BaseHTTPRequestHandler):
                 fp: Path = doc["_abs"]
                 core.atomic_write_text(fp, str(body.get("content") or ""))
                 self._send_json({"ok": True, "key": key, "saved_at": core.now_iso()})
+                return
+
+            if path == "/api/plugins/register":
+                self._send_json({"ok": True, "plugin": plugins_mod.register_plugin(str(body.get("path") or ""), enabled=bool(body.get("enabled", True)))})
+                return
+            if path == "/api/plugins/toggle":
+                self._send_json({"ok": True, "plugin": plugins_mod.set_plugin_enabled(str(body.get("id") or ""), bool(body.get("enabled", True)))})
+                return
+            if path == "/api/plugins/remove":
+                self._send_json(plugins_mod.remove_plugin(str(body.get("id") or "")))
+                return
+            if path == "/api/plugins/start_ui":
+                self._send_json(plugins_mod.start_plugin_ui(str(body.get("id") or "")))
+                return
+            if path == "/api/plugins/stop_ui":
+                self._send_json(plugins_mod.stop_plugin_ui(str(body.get("id") or "")))
                 return
 
             if path == "/api/lock/release":

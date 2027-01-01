@@ -1,10 +1,10 @@
 {
-  "current_version": "0.8.2.0-beta.2",
+  "current_version": "0.8.2.0-beta.3",
   "updated_at": "2027-01-01",
   "versioning_note": "Pre-1.0 四段式语义版本 v0.<阶段>.<功能>.<热修>（预发布版带 -beta.N/-rc.N 标识）",
   "issue_stats": {
-    "total_issues": 83,
-    "resolved_issues": 81,
+    "total_issues": 85,
+    "resolved_issues": 83,
     "open_issues": 2,
     "by_category": [
       { "category": "稳定性与并发调度", "count": 9, "resolved": 9 },
@@ -17,10 +17,22 @@
       { "category": "方法论与群组体验", "count": 3, "resolved": 3 },
       { "category": "质量整改（QA-01~QA-17）", "count": 17, "resolved": 17 },
       { "category": "内置管家与三层记忆治理", "count": 5, "resolved": 5 },
-      { "category": "开源通用化、多引擎适配与更新机制", "count": 13, "resolved": 13 }
+      { "category": "开源通用化、多引擎适配与更新机制", "count": 15, "resolved": 15 }
     ]
   },
   "versions": [
+    {
+      "version": "v0.8.2.0-beta.3",
+      "date": "2027-01-01",
+      "title": "抢先体验版：可选扩展插件宿主与 UI 打磨",
+      "issues_fixed": 2,
+      "summary": "新增纯标准库零耦合可选插件宿主（plugins.py + MCP 动态代理 + 设置页卡片），支持按需接入领域工具插件，并修复角标折行与悬浮提示同步翻译。",
+      "issue_ids": ["I-67", "I-68"],
+      "highlights": [
+        "【I-67】通过 kairoden_plugin.json 注册外部插件至 data/plugins.json，启用后 AI 成员自动获得插件 MCP 工具并支持一键启停插件独立界面。",
+        "【I-68】.ver-pill 增加 white-space: nowrap 防折行，并在轮询刷新 #versionBtn.title 时直接走 KairodenI18n.t(...)。"
+      ]
+    },
     {
       "version": "v0.8.2.0-beta.2",
       "date": "2027-01-01",

@@ -2,9 +2,16 @@
 
 [简体中文台账](CHANGELOG.md) | **English**
 
-> **Current Version**: `v0.8.2.0-beta.2` (2027-01-01 · Early Access)  
+> **Current Version**: `v0.8.2.0-beta.3` (2027-01-01 · Early Access)  
 > **Versioning Scheme**: Pre-1.0 four-part semantic versioning `v0.<milestone>.<feature>.<patch>` (pre-releases append `-beta.N` / `-rc.N`)  
 > **Machine-Readable Ledger**: [ISSUES_AND_VERSIONS.json](ISSUES_AND_VERSIONS.json)
+
+---
+
+## v0.8.2.0-beta.3 · 2027-01-01 · Early Access: Optional Plugin Host & UI Polish
+
+- **Optional Extension Plugin Host (`I-67`)**: Added `plugins.py` (pure stdlib) with `<DATA_DIR>/plugins.json` registration driven by `kairoden_plugin.json`. Dynamically proxies enabled plugin stdio MCP tools via `mcp_server.py` and renders enable/disable/UI launch controls inside **Settings → Extension Plugins** without coupling any heavy dependencies into Kairoden Lab core.
+- **Version Badge & Tooltip Polish (`I-68`)**: Added `white-space: nowrap` to `.ver-pill` and translated `#versionBtn.title` directly via `KairodenI18n.t(...)` during `/api/state` polling.
 
 ---
 

@@ -15,7 +15,7 @@
         <div class="brand-meta">
           <div class="brand-title-row">
             <span class="brand-title">Kairoden Lab</span>
-            <button class="ver-pill beta" id="versionBtn" title="抢先体验版（测试中，点击查看更新或切换正式版通道）">v0.8.2.0-beta.2</button>
+            <button class="ver-pill beta" id="versionBtn" title="抢先体验版（测试中，点击查看更新或切换正式版通道）">v0.8.2.0-beta.3</button>
           </div>
           <div class="brand-sub-row">
             <div class="brand-sub" id="railConn"><span class="dot"></span> 本地已连接</div>
@@ -345,6 +345,23 @@
               </div>
             </div>
             <div id="engineProbeGrid" class="eng-probe-grid"></div>
+          </div>
+
+          <div class="cfg-panel">
+            <div class="cfg-panel-head">
+              <div>
+                <h3>扩展插件（可选 · 按需启用，不内置进核心）</h3>
+                <div class="muted-text" style="font-size:11.6px;">填入含 <code>kairoden_plugin.json</code> 的外部插件目录即可注册（如 HFSS-Optimizer）。启用后 AI 成员自动获得插件 MCP 工具，并可一键启停插件独立界面。</div>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <button class="btn-subtle" id="pluginRefreshBtn">↻ 刷新</button>
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;margin-bottom:9px;">
+              <input type="text" id="pluginPathInp" class="eng-probe-input" placeholder="输入插件本地文件夹路径（含 kairoden_plugin.json）" style="flex:1;" />
+              <button class="btn-primary small" id="pluginAddBtn">+ 添加插件</button>
+            </div>
+            <div id="pluginList" class="eng-probe-grid"></div>
           </div>
 
           <div class="cfg-panel">

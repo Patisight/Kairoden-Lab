@@ -22,6 +22,7 @@ if str(HERE) not in sys.path:
 
 import core  # noqa: E402
 import browser_bridge as bb  # noqa: E402
+import plugins as plugins_mod  # noqa: E402
 
 SUPPORTED_PROTOCOL_VERSIONS = (
     "2025-11-25",
@@ -958,11 +959,22 @@ def serve_stdio() -> int:
         elif method == "ping":
             _send_rpc({"jsonrpc": "2.0", "id": rid, "result": {}})
         elif method == "tools/list":
-            _send_rpc({"jsonrpc": "2.0", "id": rid, "result": {"tools": TOOLS}})
+            ext_tools = plugins_mod.list_enabled_mcp_tools()
+            _send_rpc({"jsonrpc": "2.0", "id": rid, "result": {"tools": TOOLS + ext_tools}})
         elif method == "tools/call":
             tname = str(params.get("name") or "")
             targs = params.get("arguments") or {}
             try:
+                builtin_names = {t["name"] for t in TOOLS}
+                if tname not in builtin_names:
+                    handled, ext_res = plugins_mod.call_plugin_tool(tname, targs)
+                    if handled:
+                        _send_rpc({
+                            "jsonrpc": "2.0",
+                            "id": rid,
+                            "result": {"content": [{"type": "text", "text": json.dumps(ext_res, ensure_ascii=False, indent=2)}]},
+                        })
+                        continue
                 res = _call_tool(tname, targs)
                 if isinstance(res,dict) and (os.environ.get("KAIRODEN_JOB_ID") or os.environ.get("STARHEAVEN_JOB_ID")):
                     res["active_goal"] = core.goal_context(_default_project(), task_id=(os.getenv("KAIRODEN_TASK") or os.getenv("STARHEAVEN_TASK") or ""))["goal"]

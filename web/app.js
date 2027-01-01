@@ -1115,9 +1115,10 @@
       const isBeta = /-(?:alpha|beta|preview|rc)/i.test(vStr);
       $("versionBtn").textContent = "v" + vStr;
       $("versionBtn").classList.toggle("beta", isBeta);
-      $("versionBtn").title = isBeta
+      const rawTitle = isBeta
         ? "抢先体验版（测试中，点击查看更新或切换正式版通道）"
         : "查看版本更新、问题统计与远程更新";
+      $("versionBtn").title = (window.KairodenI18n && window.KairodenI18n.t) ? window.KairodenI18n.t(rawTitle) : rawTitle;
     }
     $("navPendingBadge").hidden = pendQ.length === 0;
     $("navPendingBadge").textContent = String(pendQ.length);
@@ -2727,6 +2728,99 @@
     };
     addChk("发布新阶段任务时自动重置全员会话", "gc_reset_mission", cfg.reset_sessions_on_new_mission);
     addChk("多人 @ 含 Lead 时先由 Lead 汇总防抢答", "gc_prefer_lead", cfg.prefer_lead_on_multi !== false);
+    loadPluginsPanel();
+  }
+
+  let _pluginsLoading = false;
+  async function loadPluginsPanel() {
+    const listEl = $("pluginList");
+    if (!listEl || _pluginsLoading) return;
+    _pluginsLoading = true;
+    try {
+      const r = await apiGet("/api/plugins");
+      const items = r.plugins || [];
+      listEl.textContent = "";
+      if (!items.length) {
+        const empty = el("div", "muted-text", "暂未安装外部插件。填入插件目录路径即可按需接入（未启用时不占用任何资源）。");
+        empty.style.gridColumn = "1 / -1";
+        listEl.appendChild(empty);
+        return;
+      }
+      items.forEach((p) => {
+        const card = el("div", `eng-probe-card ${p.enabled && p.valid ? "ok" : ""}`);
+        card.style.gridColumn = "1 / -1";
+        const hd = el("div", "eng-probe-head");
+        const title = el("strong", "", `${p.name_zh || p.name}${p.version ? " v" + p.version : ""}`);
+        const acts = el("div", "pi-summary-actions");
+        acts.appendChild(el("span", `st ${p.enabled ? "st-done" : "st-disabled"}`, p.enabled ? "已启用" : "已停用"));
+        if (p.has_ui) {
+          if (p.ui_running && p.ui_url) {
+            const openB = el("button", "mini-btn accent", "打开界面");
+            openB.onclick = () => window.open(p.ui_url, "_blank", "noopener");
+            const stopB = el("button", "mini-btn", "停止界面");
+            stopB.onclick = async () => {
+              await apiPost("/api/plugins/stop_ui", { id: p.id });
+              toast("已发送插件界面停止信号");
+              setTimeout(loadPluginsPanel, 500);
+            };
+            acts.append(openB, stopB);
+          } else {
+            const runB = el("button", "mini-btn accent", "启动界面");
+            runB.onclick = async () => {
+              try {
+                const sr = await apiPost("/api/plugins/start_ui", { id: p.id });
+                toast("插件界面已启动");
+                setTimeout(() => {
+                  loadPluginsPanel();
+                  if (sr.ui_url) window.open(sr.ui_url, "_blank", "noopener");
+                }, 900);
+              } catch (e) { toast("启动失败：" + e.message); }
+            };
+            acts.appendChild(runB);
+          }
+        }
+        const togB = el("button", "mini-btn", p.enabled ? "停用" : "启用");
+        togB.onclick = async () => {
+          try {
+            await apiPost("/api/plugins/toggle", { id: p.id, enabled: !p.enabled });
+            toast(p.enabled ? "已停用插件" : "已启用插件（MCP 工具已同步）");
+            loadPluginsPanel();
+          } catch (e) { toast(e.message); }
+        };
+        const delB = el("button", "mini-btn danger", "移除");
+        delB.onclick = async () => {
+          if (!window.confirm(`确定移除插件登记「${p.name}」吗？（不会删除插件目录源码）`)) return;
+          try {
+            await apiPost("/api/plugins/remove", { id: p.id });
+            toast("已移除插件登记");
+            loadPluginsPanel();
+          } catch (e) { toast(e.message); }
+        };
+        acts.append(togB, delB);
+        hd.append(title, acts);
+        const desc = el("div", "muted-text", p.valid ? (p.description || p.path) : `清单异常：${p.error}`);
+        const toolsRow = el("div", "muted-text", `路径：${p.path} · MCP 工具 (${(p.tools || []).length})：${(p.tools || []).slice(0, 6).join(", ")}${(p.tools || []).length > 6 ? "…" : ""}`);
+        card.append(hd, desc, toolsRow);
+        listEl.appendChild(card);
+      });
+    } catch {
+      listEl.textContent = "加载插件列表失败";
+    } finally {
+      _pluginsLoading = false;
+    }
+  }
+  if ($("pluginRefreshBtn")) $("pluginRefreshBtn").onclick = () => loadPluginsPanel();
+  if ($("pluginAddBtn")) {
+    $("pluginAddBtn").onclick = async () => {
+      const val = ($("pluginPathInp").value || "").trim();
+      if (!val) { toast("请先填入插件本地目录路径"); return; }
+      try {
+        const r = await apiPost("/api/plugins/register", { path: val, enabled: true });
+        $("pluginPathInp").value = "";
+        toast(`已添加插件：${r.plugin?.name || val}`);
+        loadPluginsPanel();
+      } catch (e) { toast("添加失败：" + e.message); }
+    };
   }
 
   if ($("engReprobeBtn")) {

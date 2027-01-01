@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-> **Current Version**: `v0.8.2.0-beta.2` (Early Access · Pre-1.0 · 2027-01-01)  
+> **Current Version**: `v0.8.2.0-beta.3` (Early Access · Pre-1.0 · 2027-01-01)  
 > **License**: [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`)  
 > *Notice: Licensed under **MITNC-1.0** — grants MIT-style permissions to everyone except Excluded Parties (**Anthropic, PBC**, its Affiliates, crawlers, software tools, products, and services, including **Claude, Claude Code, and ClaudeBot**), with a mandatory flow-down clause and EU DSM Article 4(3) TDM opt-out. Note: Because it excludes a specific entity, MITNC-1.0 is classified as a source-available license rather than an OSI-approved open-source license.*
 > **Stack**: Zero-dependency Python 3.11+ stdlib + SQLite WAL + Vanilla HTML/CSS/JS + Local Chrome/Edge CDP + MCP

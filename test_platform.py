@@ -766,6 +766,42 @@ class PlatformTests(unittest.TestCase):
         for k in ("mode", "platform_dir", "home_dir", "data_dir", "db_path", "browser_profile_dir"):
             self.assertIn(k, info)
 
+    def test_v082_plugin_host_registry_and_mcp_proxy(self):
+        import plugins as plug
+        pdir = self.root / "mock_plugin"
+        pdir.mkdir()
+        (pdir / "echo_mcp.py").write_text(
+            "import json, sys\n"
+            "for ln in sys.stdin:\n"
+            "    r=json.loads(ln); m=r.get('method'); rid=r.get('id')\n"
+            "    if m=='initialize': out={'jsonrpc':'2.0','id':rid,'result':{'protocolVersion':'2025-11-25','capabilities':{'tools':{}}}}\n"
+            "    elif m=='tools/list': out={'jsonrpc':'2.0','id':rid,'result':{'tools':[{'name':'mock_echo','description':'echo','inputSchema':{'type':'object'}}]}}\n"
+            "    elif m=='tools/call': out={'jsonrpc':'2.0','id':rid,'result':{'content':[{'type':'text','text':json.dumps({'ok':True,'got':r['params'].get('arguments')})}]}}\n"
+            "    else: continue\n"
+            "    sys.stdout.write(json.dumps(out)+'\\n'); sys.stdout.flush()\n",
+            encoding="utf-8",
+        )
+        (pdir / "kairoden_plugin.json").write_text(json.dumps({
+            "id": "mock-echo", "name": "Mock Echo", "version": "1.0.0",
+            "mcp_command": ["python", "-u", "echo_mcp.py"],
+            "tools": ["mock_echo"],
+        }), encoding="utf-8")
+        try:
+            reg = plug.register_plugin(str(pdir), enabled=True)
+            self.assertEqual(reg["id"], "mock-echo")
+            self.assertTrue(reg["enabled"])
+            tools = plug.list_enabled_mcp_tools()
+            self.assertTrue(any(t["name"] == "mock_echo" for t in tools))
+            handled, res = plug.call_plugin_tool("mock_echo", {"x": 42})
+            self.assertTrue(handled)
+            self.assertEqual(res["got"], {"x": 42})
+            plug.set_plugin_enabled("mock-echo", False)
+            self.assertEqual(plug.list_enabled_mcp_tools(), [])
+            plug.remove_plugin("mock-echo")
+            self.assertEqual(plug.list_plugins(include_health=False), [])
+        finally:
+            plug.shutdown_all()
+
 if __name__=="__main__":
     unittest.main()
 

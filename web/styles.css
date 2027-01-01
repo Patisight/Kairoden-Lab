@@ -110,10 +110,11 @@ body.resizing iframe, body.resizing-h iframe { pointer-events: none !important; 
   color: #fff; font-weight: 800; font-size: 12px; letter-spacing: 0.5px;
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
-.brand-title-row { display: flex; align-items: center; gap: 6px; }
-.brand-title { font-size: 14px; font-weight: 700; line-height: 1.2; }
+.brand-title-row { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; }
+.brand-title { font-size: 13px; font-weight: 700; line-height: 1.2; white-space: nowrap; }
 .ver-pill {
-  font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 99px;
+  font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 99px;
+  white-space: nowrap; flex-shrink: 0;
   background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(59, 130, 246, 0.35);
   transition: all 0.14s;
 }

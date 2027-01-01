@@ -15,6 +15,7 @@ data/*.png
 data/browser_latest.png
 data/server.pid
 data/*.lock
+data/plugins.json
 data/dispatch_logs/
 data/reviews/
 data/playbook/

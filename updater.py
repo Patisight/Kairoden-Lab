@@ -142,7 +142,7 @@ def _github_get_json(url: str, timeout: int = 12) -> Any:
         url,
         headers={
             "Accept": "application/vnd.github+json",
-            "User-Agent": "Kairoden-Lab/0.8.2.0-beta.2",
+            "User-Agent": "Kairoden-Lab/0.8.2.0-beta.3",
         },
         method="GET",
     )
