@@ -23,16 +23,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Repo Hygiene, Python Syntax & Unit Tests
+      - name: Repo Hygiene Check
+        run: python -c "import subprocess, sys; fs = subprocess.check_output(['git', 'ls-files'], text=True).splitlines(); bad = [f for f in fs if f.lower().endswith(('.db', '.db-wal', '.db-shm', '.aedt', '.aedb', '.pid', '.lock', 'steward_secret.json', '/plugins.json')) or f == 'plugins.json' or '.aedtresults/' in f.lower() or f.split('/')[-1].startswith('.env') or (f.startswith('data/') and f.lower().endswith('.png'))]; print('Forbidden:', bad, file=sys.stderr) if bad else print('Hygiene OK:', len(fs)); sys.exit(1 if bad else 0)"
+      - name: Python Syntax & Unit Tests
         run: |
-          python - <<'PY'
-          import re, subprocess, sys
-          files = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
-          bad = [f for f in files if re.search(r'(^data/.*\.(db|db-wal|db-shm|png|pid|lock)$|(^|/)plugins\.json$|steward_secret\.json|\.aedt$|\.aedtresults/|(^|/)\.env(\.|$))', f, re.I)]
-          if bad:
-              print("Forbidden tracked files:", bad, file=sys.stderr)
-              sys.exit(1)
-          PY
           python -m py_compile core.py dispatcher.py server.py mcp_server.py browser_bridge.py local_engines.py stream_parser.py steward.py updater.py plugins.py
           python -m unittest -v test_platform
       - name: Frontend JS Syntax Check
