@@ -5,6 +5,10 @@
 
 # 1. 密钥与私密运行数据（严禁入库！）
 data/steward_secret.json
+data/*.db
+data/*.db-*
+data/*.bak
+data/*.zip
 data/kairoden.db
 data/kairoden.db-wal
 data/kairoden.db-shm
@@ -21,6 +25,9 @@ data/reviews/
 data/playbook/
 data/steward/
 data/steward_sandbox/
+*.aedt
+*.aedtresults/
+*.aedb/
 *.env
 .env
 .env.*

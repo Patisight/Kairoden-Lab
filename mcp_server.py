@@ -966,16 +966,29 @@ def serve_stdio() -> int:
             targs = params.get("arguments") or {}
             try:
                 builtin_names = {t["name"] for t in TOOLS}
+                res = None
                 if tname not in builtin_names:
-                    handled, ext_res = plugins_mod.call_plugin_tool(tname, targs)
+                    scoped_args = dict(targs)
+                    bound_proj = _default_project(str(targs.get("project_id") or ""))
+                    bound_mem = _default_member(str(targs.get("member_id") or targs.get("agent") or ""))
+                    if bound_proj:
+                        scoped_args["project_id"] = bound_proj
+                    if bound_mem:
+                        scoped_args["owner_member"] = bound_mem
+                    env_task = (os.getenv("KAIRODEN_TASK") or os.getenv("STARHEAVEN_TASK") or "").strip()
+                    if env_task and not scoped_args.get("task_id"):
+                        scoped_args["task_id"] = env_task
+                    if bound_proj:
+                        try:
+                            p_obj = core.get_project(bound_proj)
+                            scoped_args["room_type"] = "review" if p_obj.get("parent_id") else "research"
+                        except Exception:
+                            pass
+                    handled, ext_res = plugins_mod.call_plugin_tool(tname, scoped_args)
                     if handled:
-                        _send_rpc({
-                            "jsonrpc": "2.0",
-                            "id": rid,
-                            "result": {"content": [{"type": "text", "text": json.dumps(ext_res, ensure_ascii=False, indent=2)}]},
-                        })
-                        continue
-                res = _call_tool(tname, targs)
+                        res = ext_res
+                if res is None:
+                    res = _call_tool(tname, targs)
                 if isinstance(res,dict) and (os.environ.get("KAIRODEN_JOB_ID") or os.environ.get("STARHEAVEN_JOB_ID")):
                     res["active_goal"] = core.goal_context(_default_project(), task_id=(os.getenv("KAIRODEN_TASK") or os.getenv("STARHEAVEN_TASK") or ""))["goal"]
                 # Side-channel mid-run PI interjection: attach any new PI messages immediately without killing agent!

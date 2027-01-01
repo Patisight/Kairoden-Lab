@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.en.md)
 
-> **当前版本**：`v0.8.2.0-beta.3`（抢先体验版 · Pre-1.0 · 2027-01-01）  
+> **当前版本**：`v0.8.2.0-beta.4`（抢先体验版 · Pre-1.0 · 2027-01-01）  
 > **许可证**：[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（`SPDX-License-Identifier: LicenseRef-MITNC-1.0`）  
 > *说明：采用社区通行的 **MITNC-1.0** 协议——除排除主体 **Anthropic, PBC** 及其关联方、爬虫、产品与服务（含 **Claude、Claude Code、ClaudeBot** 等）外，其余用户享有与 MIT 相同的自由使用与修改权限；衍生作品须继续保留第 2 条排除条款。注：按 OSI 标准定义，该协议属于源码可用（Source-Available）定制许可协议，而非 OSI 认证开源协议。*
 > **技术栈**：纯 Python 3.11+ 标准库（零第三方依赖）+ SQLite WAL + 原生 HTML/CSS/JS + 本地 Chrome/Edge CDP + MCP
@@ -24,7 +24,7 @@
    - 双模式驱动（优先直连 DeepSeek / 任意 OpenAI 兼容 API，未填 Key 或异常无缝切换本机只读沙箱 DSH）；
    - 平台自持模型无关三层记忆（Tier 1 近期对话 + Tier 2 自动/手动滚动压缩 + Tier 3 结构化长期记忆），切换模型/引擎记忆永不重置；
    - 随处可点「✨ 问管家」（`Alt+G`）私密说人话对比合并方法论、解读审稿与报错，所有写操作均先出「改前 → 改后」分级批准卡。
-7. **零服务器 GitHub 远程版本更新**：点击左上角版本号弹窗的 **「检查远程更新」** 即可通过 GitHub Releases API 检测新版，并支持安全的 **`git pull --ff-only`** 一键更新（`.gitignore` 保护 `data/` 与 `browser_profile/` 100% 不被覆盖）。
+7. **零服务器通道隔离更新**：点击左上角版本号弹窗的 **「检查远程更新」** 生成绑定 `repo/channel/target_tag/target_commit` 的更新计划，再按通道精准切换目标版本标签（禁止 `stable` 误拉 `beta` 或未标记分支提交，个人数据目录与 `browser_profile/` 独立保护）。请参阅 [COMPATIBILITY.md](COMPATIBILITY.md)。
 
 ---
 

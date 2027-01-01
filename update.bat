@@ -1,13 +1,15 @@
 @echo off
+setlocal
 chcp 65001 >nul
 cd /d "%~dp0"
-echo [Kairoden Lab] Checking remote Git updates (data/ and browser_profile/ are ignored and safe)...
-git status --porcelain | findstr . >nul && (
-  echo [ERROR] Working tree has uncommitted changes. Please commit or stash first.
+echo [Kairoden Lab] Checking and applying channel-verified update...
+python -u updater.py --apply %*
+set "RC=%ERRORLEVEL%"
+if not "%RC%"=="0" (
+  echo [ERROR] Update failed or was refused (exit code %RC%).
   pause
-  exit /b 1
+  exit /b %RC%
 )
-git fetch --tags origin
-git pull --ff-only
-echo [Kairoden Lab] Update complete. Restart the platform via start.bat.
+echo [Kairoden Lab] Update step finished. Restart via start.bat if updated.
 pause
+exit /b 0

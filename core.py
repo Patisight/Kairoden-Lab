@@ -2871,6 +2871,8 @@ def list_review_submissions(project_id: str, viewer_id: str = "") -> dict[str, A
     if not assigned and proj.get("current_lead"):
         assigned = [proj["current_lead"]]
     submitted_by = {s["reviewer_id"] for s in subs}
+    verdict = str(proj.get("verdict") or "")
+    legacy_unverified = bool(proj.get("parent_id") and verdict == "通过" and len(subs) == 0 and len(hist) == 0)
     return {
         "review_project_id": proj["id"],
         "review_mode": proj.get("review_mode") or "single",
@@ -2879,6 +2881,12 @@ def list_review_submissions(project_id: str, viewer_id: str = "") -> dict[str, A
         "submitted_reviewers": sorted(submitted_by),
         "submissions": subs,
         "verdict_history": hist,
+        "legacy_unverified_verdict": legacy_unverified,
+        "legacy_verdict_note": (
+            "该历史“通过”结论缺少正式审稿提交或裁定留痕，仅供核查参考，平台未自动修改或删除原记录。"
+            if legacy_unverified
+            else ""
+        ),
     }
 
 

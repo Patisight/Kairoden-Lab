@@ -23,9 +23,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Python Syntax & Unit Tests
+      - name: Repo Hygiene, Python Syntax & Unit Tests
         run: |
-          python -m py_compile core.py dispatcher.py server.py mcp_server.py browser_bridge.py local_engines.py stream_parser.py steward.py updater.py
+          python - <<'PY'
+          import re, subprocess, sys
+          files = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          bad = [f for f in files if re.search(r'(^data/.*\.(db|db-wal|db-shm|png|pid|lock)$|(^|/)plugins\.json$|steward_secret\.json|\.aedt$|\.aedtresults/|(^|/)\.env(\.|$))', f, re.I)]
+          if bad:
+              print("Forbidden tracked files:", bad, file=sys.stderr)
+              sys.exit(1)
+          PY
+          python -m py_compile core.py dispatcher.py server.py mcp_server.py browser_bridge.py local_engines.py stream_parser.py steward.py updater.py plugins.py
           python -m unittest -v test_platform
       - name: Frontend JS Syntax Check
         run: |
@@ -42,11 +50,15 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Detect pre-release channel & build archive
+      - name: Validate tag format & detect pre-release channel
         id: meta
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
-          if echo "$TAG" | grep -qiE '-(alpha|beta|preview|rc)'; then
+          if ! echo "$TAG" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?(-(alpha|beta|preview|rc)\.[0-9]+)?$'; then
+            echo "Invalid release tag format: $TAG" >&2
+            exit 1
+          fi
+          if echo "$TAG" | grep -qiE '-(alpha|beta|preview|rc)\.'; then
             echo "is_pre=true" >> "$GITHUB_OUTPUT"
             echo "title=Kairoden Lab ${TAG} (Early Access)" >> "$GITHUB_OUTPUT"
           else

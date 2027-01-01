@@ -802,6 +802,92 @@ class PlatformTests(unittest.TestCase):
         finally:
             plug.shutdown_all()
 
+    def test_v082_beta4_kl01_kl02_kl03_kl05_guards(self):
+        import updater as upd
+        import plugins as plug
+
+        # KL-01: refuse update without plan, or when stable plan targets a prerelease
+        with self.assertRaises(ValueError):
+            upd.apply_git_update(platform_dir=self.root, plan=None, channel="stable")
+        with patch.object(upd, "get_local_git_info", return_value={
+            "git_installed": True, "is_git_repo": True, "branch": "main",
+            "commit": "aaaaaaa", "commit_full": "a" * 40, "dirty": False,
+            "remote_url": "https://github.com/a/b.git", "detected_repo": "a/b",
+            "configured_repo": "a/b", "effective_repo": "a/b",
+        }):
+            with self.assertRaises(ValueError):
+                upd.apply_git_update(
+                    platform_dir=self.root,
+                    plan={"has_update": True, "channel": "stable", "repo": "a/b",
+                          "target_tag": "v0.8.2.0-beta.4", "target_version": "0.8.2.0-beta.4",
+                          "target_is_prerelease": True},
+                    channel="stable",
+                )
+            with self.assertRaises(ValueError):
+                upd.apply_git_update(platform_dir=self.root, plan={"has_update": True, "channel": "beta", "repo": "a/b", "target_tag": "v0.8.2.0-beta.4"}, channel="beta", active_jobs=1)
+
+        # KL-02 + KL-03: disabled plugin blocks UI, manifest drift blocks start, hung RPC times out cleanly
+        pdir = self.root / "hung_plugin"
+        pdir.mkdir()
+        (pdir / "hang_mcp.py").write_text(
+            "import json, sys, time\n"
+            "for ln in sys.stdin:\n"
+            "    r=json.loads(ln); m=r.get('method'); rid=r.get('id')\n"
+            "    if m=='initialize': sys.stdout.write(json.dumps({'jsonrpc':'2.0','id':rid,'result':{'protocolVersion':'2025-11-25','capabilities':{'tools':{}}}})+'\\n'); sys.stdout.flush()\n"
+            "    elif m=='tools/list': sys.stdout.write(json.dumps({'jsonrpc':'2.0','id':rid,'result':{'tools':[{'name':'hang_op','description':'h','inputSchema':{'type':'object'}}]}})+'\\n'); sys.stdout.flush()\n"
+            "    elif m=='tools/call': time.sleep(5)\n",
+            encoding="utf-8",
+        )
+        manifest_path = pdir / "kairoden_plugin.json"
+        manifest_path.write_text(json.dumps({
+            "id": "hung-test", "name": "Hung Test", "version": "1.0.0",
+            "rpc_timeout_sec": 2.0,
+            "mcp_command": ["python", "-u", "hang_mcp.py"],
+            "ui_command": ["python", "-c", "pass"],
+            "tools": ["hang_op"],
+        }), encoding="utf-8")
+        try:
+            plug.register_plugin(str(pdir), enabled=True)
+            with self.assertRaises(RuntimeError):
+                plug.call_plugin_tool("hang_op", {})
+            info = next(x for x in plug.list_plugins(include_health=False) if x["id"] == "hung-test")
+            self.assertIn("timed out", info["last_error"])
+
+            # Disable blocks UI launch
+            plug.set_plugin_enabled("hung-test", False)
+            with self.assertRaises(ValueError):
+                plug.start_plugin_ui("hung-test")
+
+            # Modify manifest -> manifest_changed requires explicit confirmation
+            mf_obj = json.loads(manifest_path.read_text(encoding="utf-8"))
+            mf_obj["version"] = "1.0.1"
+            manifest_path.write_text(json.dumps(mf_obj), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                plug.set_plugin_enabled("hung-test", True, confirm_changes=False)
+            enabled_ok = plug.set_plugin_enabled("hung-test", True, confirm_changes=True)
+            self.assertTrue(enabled_ok["enabled"])
+            self.assertFalse(enabled_ok["manifest_changed"])
+            plug.remove_plugin("hung-test")
+        finally:
+            plug.shutdown_all()
+
+        # KL-05: non-destructive legacy_unverified_verdict marker on review room with verdict='通过' and 0 submissions
+        p_main = core.list_projects()[0]["id"]
+        legacy_id = f"{p_main}_legacy_rev"
+        conn = core.get_conn()
+        try:
+            parent_row = core.get_project(p_main)
+            conn.execute(
+                "INSERT INTO projects(id,name,root_path,parent_id,verdict,created_at,updated_at) VALUES (?,?,?,?,?,?,?)",
+                (legacy_id, "Legacy Review", parent_row["root_path"], p_main, "通过", core.now_iso(), core.now_iso()),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        rsum = core.list_review_submissions(legacy_id, viewer_id="user")
+        self.assertTrue(rsum["legacy_unverified_verdict"])
+        self.assertEqual(core.get_project(legacy_id)["verdict"], "通过")
+
 if __name__=="__main__":
     unittest.main()
 

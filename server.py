@@ -34,7 +34,7 @@ HERE = Path(__file__).resolve().parent
 WEB_DIR = HERE / "web"
 CHANGELOG_JSON_PATH = HERE / "ISSUES_AND_VERSIONS.json"
 CHANGELOG_MD_PATH = HERE / "CHANGELOG.md"
-PLATFORM_VERSION = "0.8.2.0-beta.3"
+PLATFORM_VERSION = "0.8.2.0-beta.4"
 
 _INSTANCE_MUTEX_HANDLE: Any = None
 _INSTANCE_LOCK_FH: Any = None
@@ -682,12 +682,19 @@ class Handler(BaseHTTPRequestHandler):
                 ch = str(core.get_platform_config().get("update_channel") or "stable").strip().lower()
                 if ch not in ("stable", "beta"):
                     ch = "stable"
+                enabled_plugins = [
+                    {"id": p["id"], "name": p.get("name_zh") or p["name"], "version": p.get("version") or ""}
+                    for p in plugins_mod.list_plugins(include_health=False)
+                    if p.get("enabled")
+                ]
                 self._send_json({
                     "ok": True,
                     "version": PLATFORM_VERSION,
                     "is_prerelease": updater_mod.is_prerelease(PLATFORM_VERSION),
                     "channel": ch,
                     "storage": core.get_storage_info(),
+                    "enabled_plugins": enabled_plugins,
+                    "beta_isolation_tip": "如需同时并行运行 Stable 与 Beta，请为 Beta 单独指定 KAIRODEN_HOME 与 --port（如 8788）。",
                     "git": updater_mod.get_local_git_info(),
                 })
             except Exception as exc:
@@ -1065,7 +1072,14 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(updater_mod.check_for_updates(PLATFORM_VERSION, repo=repo, channel=channel))
                 return
             if path == "/api/update/apply":
-                self._send_json(updater_mod.apply_git_update())
+                conn = core.get_conn()
+                try:
+                    active_cnt = int(conn.execute("SELECT COUNT(*) FROM dispatch_jobs WHERE status IN ('queued','running')").fetchone()[0])
+                finally:
+                    conn.close()
+                plan = body.get("plan") if isinstance(body.get("plan"), dict) else None
+                channel = str(body.get("channel") or "").strip().lower()
+                self._send_json(updater_mod.apply_git_update(plan=plan, channel=channel, active_jobs=active_cnt))
                 return
             if path == "/api/engines/paths":
                 paths_map = body.get("engine_paths") if isinstance(body.get("engine_paths"), dict) else body
@@ -1459,13 +1473,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json({"ok": True, "plugin": plugins_mod.register_plugin(str(body.get("path") or ""), enabled=bool(body.get("enabled", True)))})
                 return
             if path == "/api/plugins/toggle":
-                self._send_json({"ok": True, "plugin": plugins_mod.set_plugin_enabled(str(body.get("id") or ""), bool(body.get("enabled", True)))})
+                self._send_json({"ok": True, "plugin": plugins_mod.set_plugin_enabled(str(body.get("id") or ""), bool(body.get("enabled", True)), confirm_changes=bool(body.get("confirm_changes", False)))})
                 return
             if path == "/api/plugins/remove":
                 self._send_json(plugins_mod.remove_plugin(str(body.get("id") or "")))
                 return
             if path == "/api/plugins/start_ui":
-                self._send_json(plugins_mod.start_plugin_ui(str(body.get("id") or "")))
+                self._send_json(plugins_mod.start_plugin_ui(str(body.get("id") or ""), confirm_changes=bool(body.get("confirm_changes", False))))
                 return
             if path == "/api/plugins/stop_ui":
                 self._send_json(plugins_mod.stop_plugin_ui(str(body.get("id") or "")))

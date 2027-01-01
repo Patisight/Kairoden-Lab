@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-> **Current Version**: `v0.8.2.0-beta.3` (Early Access · Pre-1.0 · 2027-01-01)  
+> **Current Version**: `v0.8.2.0-beta.4` (Early Access · Pre-1.0 · 2027-01-01)  
 > **License**: [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`)  
 > *Notice: Licensed under **MITNC-1.0** — grants MIT-style permissions to everyone except Excluded Parties (**Anthropic, PBC**, its Affiliates, crawlers, software tools, products, and services, including **Claude, Claude Code, and ClaudeBot**), with a mandatory flow-down clause and EU DSM Article 4(3) TDM opt-out. Note: Because it excludes a specific entity, MITNC-1.0 is classified as a source-available license rather than an OSI-approved open-source license.*
 > **Stack**: Zero-dependency Python 3.11+ stdlib + SQLite WAL + Vanilla HTML/CSS/JS + Local Chrome/Edge CDP + MCP
@@ -24,7 +24,7 @@ A **zero-dependency, local-first multi-agent group chat, blind peer-review, meth
    - Dual-mode engine (DeepSeek / OpenAI-compatible API preferred, seamless fallback to a read-only local DeepSeek Harness sandbox);
    - Platform-owned, model-agnostic 3-tier memory (Tier 1 recent turns + Tier 2 rolling compression + Tier 3 curated long-term memory) so switching models never wipes memory;
    - Private `Ask Steward` (`Alt+G`) helper to compare playbook rules, explain review findings, and draft before/after approval cards for any state change.
-7. **Zero-Server GitHub Update Checker**: Check GitHub Releases directly from the top-left version modal and upgrade safely with `git pull --ff-only` (`.gitignore` protects `data/` and `browser_profile/`).
+7. **Channel-Isolated Zero-Server Updates**: Check GitHub Releases from the top-left version modal to create a channel-bound update plan (`repo`/`channel`/`target_tag`/`target_commit`), then install only the exact verified release tag (`stable` never pulls `beta` or untagged branch commits; `KAIRODEN_HOME` keeps user data separate). See [COMPATIBILITY.md](COMPATIBILITY.md).
 
 ---
 

@@ -1,10 +1,10 @@
 {
-  "current_version": "0.8.2.0-beta.3",
+  "current_version": "0.8.2.0-beta.4",
   "updated_at": "2027-01-01",
   "versioning_note": "Pre-1.0 四段式语义版本 v0.<阶段>.<功能>.<热修>（预发布版带 -beta.N/-rc.N 标识）",
   "issue_stats": {
-    "total_issues": 85,
-    "resolved_issues": 83,
+    "total_issues": 93,
+    "resolved_issues": 91,
     "open_issues": 2,
     "by_category": [
       { "category": "稳定性与并发调度", "count": 9, "resolved": 9 },
@@ -17,10 +17,24 @@
       { "category": "方法论与群组体验", "count": 3, "resolved": 3 },
       { "category": "质量整改（QA-01~QA-17）", "count": 17, "resolved": 17 },
       { "category": "内置管家与三层记忆治理", "count": 5, "resolved": 5 },
-      { "category": "开源通用化、多引擎适配与更新机制", "count": 15, "resolved": 15 }
+      { "category": "开源通用化、多引擎适配与更新机制", "count": 23, "resolved": 23 }
     ]
   },
   "versions": [
+    {
+      "version": "v0.8.2.0-beta.4",
+      "date": "2027-01-01",
+      "title": "抢先体验版：联合审计可靠性加固",
+      "issues_fixed": 8,
+      "summary": "修复通道隔离更新、插件彻底停用与清单确认、RPC 有界超时、作用域透传、脚本退出码、历史审核待核标记、通道透明度与 CI/仓库卫生。",
+      "issue_ids": ["KL-01", "KL-02", "KL-03", "KL-04", "KL-05", "KL-06", "GT-01", "GT-02"],
+      "highlights": [
+        "【KL-01】plan 计划式通道精准更新，stable 禁止拉取 Beta/未标记分支提交。",
+        "【KL-02】记录 approved_sha256，停用插件禁启界面，变更清单需显式确认。",
+        "【KL-03】插件 RPC 队列有界超时、stderr 环形缓存与故障隔离。",
+        "【KL-04~06 / GT-01~02】脚本严格退出码、+x 执行位、历史待核角标、通道/数据目录/插件版本展示与 CI 卫生检查。"
+      ]
+    },
     {
       "version": "v0.8.2.0-beta.3",
       "date": "2027-01-01",

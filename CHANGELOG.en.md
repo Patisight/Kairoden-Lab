@@ -2,9 +2,22 @@
 
 [简体中文台账](CHANGELOG.md) | **English**
 
-> **Current Version**: `v0.8.2.0-beta.3` (2027-01-01 · Early Access)  
+> **Current Version**: `v0.8.2.0-beta.4` (2027-01-01 · Early Access)  
 > **Versioning Scheme**: Pre-1.0 four-part semantic versioning `v0.<milestone>.<feature>.<patch>` (pre-releases append `-beta.N` / `-rc.N`)  
 > **Machine-Readable Ledger**: [ISSUES_AND_VERSIONS.json](ISSUES_AND_VERSIONS.json)
+
+---
+
+## v0.8.2.0-beta.4 · 2027-01-01 · Early Access: Audit Hardening (KL-01~06 / GT-01~02)
+
+- **Channel-Safe Plan-Based Updates (`KL-01`)**: `check_for_updates()` now issues an explicit plan bound to `repo`/`channel`/`target_tag`/`target_commit` and never treats branch-tip commits as `stable` updates. `apply_git_update()` verifies the plan, channel, clean tree, and idle dispatch queue before pinning the exact verified release tag (never blindly running `git pull`).
+- **Complete Plugin Disable & Manifest Approval (`KL-02`)**: Records `approved_sha256` and approved commands at registration; disabled plugins refuse `start_plugin_ui()` and skip health probes; modified manifests require explicit `confirm_changes=True` before loading or launching.
+- **Bounded Plugin RPC Timeouts & Isolation (`KL-03`)**: Added threaded queue-based stdout reading, sanitized stderr ring buffers, explicit init/list/call timeouts, and `last_error` reporting so a stalled plugin never blocks built-in `emc-team` tools.
+- **Plugin Scope & Interjection Forwarding (`HF-06`)**: `mcp_server.py` injects bound `project_id`/`owner_member`/`task_id`/`room_type` into plugin tool calls and routes plugin outputs through the `active_goal` + `⚡_PI_MID_RUN_INTERJECTION` side-channel.
+- **Script Reliability (`KL-04`)**: Hardened `stop.bat` (dynamic `KAIRODEN_HOME` PID lookup + `server.py` command-line check), routed `update.bat`/`update.sh` through `updater.py --apply` with strict exit codes, and set Git `+x` executable bits on `start.sh` and `update.sh`.
+- **Legacy Unverified Verdict Flag (`KL-05`)**: Non-destructively flags review rooms marked `通过` without `review_submissions` or `review_verdict_history` rows via `legacy_unverified_verdict=True` and a `Legacy Unverified` UI badge.
+- **Channel / Storage / Plugin Transparency (`KL-06`)**: Update modal surfaces active channel, program dir, user data dir, enabled plugin versions, and a Beta/Stable parallel isolation tip.
+- **CI & Hygiene (`GT-01` / `GT-02`)**: Expanded `.gitignore`, added tracked-file hygiene checks and strict tag regex validation in GitHub Actions, and added bilingual `COMPATIBILITY.md`.
 
 ---
 

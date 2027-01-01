@@ -1296,7 +1296,15 @@
       }
       if (d.active_project.verdict) {
         const sb = el("div", "banner-sealed");
-        sb.appendChild(el("span", "", `🔒 本轮独立审核已回传封存（当前标注：${d.active_project.verdict}）。旧群保留讨论但不再自动派单，审新稿请建复审轮次。`));
+        const legacyFlag = !!(rsum && rsum.legacy_unverified_verdict);
+        const msgWrap = el("span", "", `🔒 本轮独立审核已回传封存（当前标注：${d.active_project.verdict}）。旧群保留讨论但不再自动派单，审新稿请建复审轮次。`);
+        if (legacyFlag) {
+          const warn = el("span", "st st-review", "历史待核");
+          warn.style.marginLeft = "6px";
+          warn.title = rsum.legacy_verdict_note || "该历史“通过”结论缺少正式审稿提交或裁定留痕，仅供核查参考。";
+          msgWrap.appendChild(warn);
+        }
+        sb.appendChild(msgWrap);
         const acts = el("div", "pi-summary-actions");
         const newB = el("button", "btn-primary small", "为新版本建复审轮次");
         newB.onclick = () => showReview("", true);
@@ -2052,16 +2060,17 @@
     updBar.append(updHead, updRow, updRes, updStorage);
     body.appendChild(updBar);
 
+    let lastUpdatePlan = null;
     apiGet("/api/update/status").then((us) => {
       const g = us.git || {};
       if (g.effective_repo) repoInp.value = g.effective_repo;
       if (us.channel) chSel.value = us.channel;
       if (g.is_git_repo) {
-        gitMeta.textContent = `Git 分支：${g.branch || "main"} @ ${g.commit || "—"}${g.dirty ? "（有未提交修改）" : ""}`;
-        applyBtn.hidden = !(g.remote_url && !g.dirty);
+        gitMeta.textContent = `通道：${us.channel || "stable"} · Git：${g.branch || "main"} @ ${g.commit || "—"}${g.dirty ? "（有未提交修改）" : ""}`;
       } else {
-        gitMeta.textContent = "当前目录尚未初始化 Git（上传 GitHub 后即可一键远程拉取更新）";
+        gitMeta.textContent = "当前目录尚未初始化 Git（上传 GitHub 后即可按通道精准更新）";
       }
+      applyBtn.hidden = true;
       const stg = us.storage || null;
       if (stg && stg.data_dir) {
         updStorage.hidden = false;
@@ -2072,11 +2081,29 @@
         const r2 = el("div", "upd-storage-row");
         r2.append(el("span", "muted-text", "个人数据目录（更新不覆盖）："), el("code", "", stg.data_dir));
         updStorage.append(r1, r2);
+        const plugs = us.enabled_plugins || [];
+        if (plugs.length) {
+          const r3 = el("div", "upd-storage-row");
+          r3.append(el("span", "muted-text", "已启用插件："), el("code", "", plugs.map((p) => `${p.id} v${p.version || "?"}`).join(", ")));
+          updStorage.append(r3);
+        }
+        if (us.beta_isolation_tip) {
+          const r4 = el("div", "upd-storage-row");
+          r4.append(el("span", "muted-text", us.beta_isolation_tip));
+          updStorage.append(r4);
+        }
       }
     }).catch(() => { gitMeta.textContent = "未获取到本地 Git 状态"; });
 
+    chSel.onchange = () => {
+      lastUpdatePlan = null;
+      applyBtn.hidden = true;
+    };
+
     chkBtn.onclick = async () => {
       chkBtn.disabled = true;
+      lastUpdatePlan = null;
+      applyBtn.hidden = true;
       updRes.className = "upd-result";
       updRes.textContent = "正在连接 GitHub Releases API 检查最新版本…";
       try {
@@ -2086,19 +2113,30 @@
         } else {
           updRes.className = `upd-result ${r.has_update ? "new" : ""}`;
           updRes.textContent = r.note + (r.release_notes ? `\n${r.release_notes.slice(0, 320)}` : "");
-          if (r.can_git_update) applyBtn.hidden = false;
+          if (r.has_update && r.can_git_update && r.plan && r.plan.has_update) {
+            lastUpdatePlan = r.plan;
+            applyBtn.hidden = false;
+            applyBtn.textContent = `⬇ 安装 ${r.plan.target_tag || ("v" + r.latest_version)}`;
+          }
         }
       } catch (e) { updRes.textContent = "检查失败：" + e.message; }
       finally { chkBtn.disabled = false; }
     };
     applyBtn.onclick = async () => {
-      if (!window.confirm("确认通过 git pull --ff-only 拉取最新代码吗？\n你本机的 data/ 数据库、密钥与浏览器登录态均在 .gitignore 中，绝不会被覆盖。")) return;
+      if (!lastUpdatePlan || !lastUpdatePlan.has_update) {
+        updRes.textContent = "请先点击「检查远程更新」获取当前通道的可用版本计划。";
+        applyBtn.hidden = true;
+        return;
+      }
+      if (!window.confirm(`确认按 ${chSel.value} 通道精准安装目标标签 ${lastUpdatePlan.target_tag} 吗？\n个人数据与浏览器登录态均独立保留，不会被覆盖。`)) return;
       applyBtn.disabled = true;
-      updRes.textContent = "正在安全拉取远程更新（git fetch + pull --ff-only）…";
+      updRes.textContent = `正在安全切换至已校验版本 ${lastUpdatePlan.target_tag}…`;
       try {
-        const r = await apiPost("/api/update/apply", {});
+        const r = await apiPost("/api/update/apply", { plan: lastUpdatePlan, channel: chSel.value });
         updRes.className = `upd-result ${r.updated ? "new" : ""}`;
         updRes.textContent = r.note || r.output;
+        lastUpdatePlan = null;
+        applyBtn.hidden = true;
         toast(r.note || "更新完成", 5000);
       } catch (e) { updRes.textContent = "更新中止：" + e.message; }
       finally { applyBtn.disabled = false; }
@@ -2753,22 +2791,30 @@
         const title = el("strong", "", `${p.name_zh || p.name}${p.version ? " v" + p.version : ""}`);
         const acts = el("div", "pi-summary-actions");
         acts.appendChild(el("span", `st ${p.enabled ? "st-done" : "st-disabled"}`, p.enabled ? "已启用" : "已停用"));
+        if (p.manifest_changed) acts.appendChild(el("span", "st st-review", "清单已变更·待确认"));
         if (p.has_ui) {
           if (p.ui_running && p.ui_url) {
-            const openB = el("button", "mini-btn accent", "打开界面");
-            openB.onclick = () => window.open(p.ui_url, "_blank", "noopener");
+            if (p.enabled) {
+              const openB = el("button", "mini-btn accent", "打开界面");
+              openB.onclick = () => window.open(p.ui_url, "_blank", "noopener");
+              acts.appendChild(openB);
+            }
             const stopB = el("button", "mini-btn", "停止界面");
             stopB.onclick = async () => {
               await apiPost("/api/plugins/stop_ui", { id: p.id });
               toast("已发送插件界面停止信号");
               setTimeout(loadPluginsPanel, 500);
             };
-            acts.append(openB, stopB);
-          } else {
+            acts.appendChild(stopB);
+          } else if (p.enabled) {
             const runB = el("button", "mini-btn accent", "启动界面");
             runB.onclick = async () => {
               try {
-                const sr = await apiPost("/api/plugins/start_ui", { id: p.id });
+                const confirmChg = p.manifest_changed
+                  ? window.confirm(`插件「${p.name}」清单或命令已变更，确认信任新变更并启动吗？`)
+                  : false;
+                if (p.manifest_changed && !confirmChg) return;
+                const sr = await apiPost("/api/plugins/start_ui", { id: p.id, confirm_changes: confirmChg });
                 toast("插件界面已启动");
                 setTimeout(() => {
                   loadPluginsPanel();
@@ -2782,7 +2828,12 @@
         const togB = el("button", "mini-btn", p.enabled ? "停用" : "启用");
         togB.onclick = async () => {
           try {
-            await apiPost("/api/plugins/toggle", { id: p.id, enabled: !p.enabled });
+            let confirmChg = false;
+            if (!p.enabled && p.manifest_changed) {
+              confirmChg = window.confirm(`插件「${p.name}」清单或命令已变更，确认信任并启用吗？`);
+              if (!confirmChg) return;
+            }
+            await apiPost("/api/plugins/toggle", { id: p.id, enabled: !p.enabled, confirm_changes: confirmChg });
             toast(p.enabled ? "已停用插件" : "已启用插件（MCP 工具已同步）");
             loadPluginsPanel();
           } catch (e) { toast(e.message); }
@@ -2801,6 +2852,11 @@
         const desc = el("div", "muted-text", p.valid ? (p.description || p.path) : `清单异常：${p.error}`);
         const toolsRow = el("div", "muted-text", `路径：${p.path} · MCP 工具 (${(p.tools || []).length})：${(p.tools || []).slice(0, 6).join(", ")}${(p.tools || []).length > 6 ? "…" : ""}`);
         card.append(hd, desc, toolsRow);
+        if (p.last_error) {
+          const errRow = el("div", "muted-text", `最近错误：${p.last_error}`);
+          errRow.style.color = "var(--red, #ef4444)";
+          card.append(errRow);
+        }
         listEl.appendChild(card);
       });
     } catch {
