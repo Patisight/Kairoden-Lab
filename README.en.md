@@ -2,10 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-> **Current Version**: `v0.8.2.0-beta.4` (Early Access · Pre-1.0 · 2027-01-01)  
-> **License**: [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`)  
-> *Notice: Licensed under **MITNC-1.0** — grants MIT-style permissions to everyone except Excluded Parties (**Anthropic, PBC**, its Affiliates, crawlers, software tools, products, and services, including **Claude, Claude Code, and ClaudeBot**), with a mandatory flow-down clause and EU DSM Article 4(3) TDM opt-out. Note: Because it excludes a specific entity, MITNC-1.0 is classified as a source-available license rather than an OSI-approved open-source license.*
-> **Stack**: Zero-dependency Python 3.11+ stdlib + SQLite WAL + Vanilla HTML/CSS/JS + Local Chrome/Edge CDP + MCP
+**Version**: `v0.8.2.0-beta.4` (Early Access) · **License**: [MITNC-1.0](LICENSE) · **Stack**: Pure Python 3.11+ stdlib + SQLite WAL + Vanilla HTML/CSS/JS + CDP + MCP
 
 A **zero-dependency, local-first multi-agent group chat, blind peer-review, methodology memory, and AI Steward workbench** for research teams and engineering workflows. Automatically discovers and orchestrates local CLI agents installed on your machine — **Antigravity, Codex, Codex · OpenCode Go, DeepSeek Harness, OpenCode, and ZCode** — inside isolated project workspaces.
 
@@ -69,7 +66,8 @@ Open `http://127.0.0.1:8787/`, visit **Member Settings → Local Engine Discover
 | `core.py` | SQLite WAL data layer (projects, members, chat, gates, blind walls, playbook, Steward 3-tier memory) |
 | `dispatcher.py` | Cross-platform 6-engine discovery & CLI scheduler, stall watchdog, mid-run interjection |
 | `steward.py` | Embedded Kairoden Steward (dual-mode LLM, 3-tier memory, rolling compression, approval cards) |
-| `updater.py` | Zero-server GitHub Releases checker & safe `git pull --ff-only` updater |
+| `updater.py` | Zero-server channel-isolated GitHub Releases checker & plan-based tag updater |
+| `plugins.py` | Optional extension plugin host (manifest approval, disable guard & bounded-timeout MCP proxy) |
 | `mcp_server.py` | Zero-dependency stdio MCP tool server for CLI agents |
 | `browser_bridge.py` | Cross-platform Chrome/Edge CDP bridge & authenticated cookie-backed PDF download |
 | `local_engines.py` | Redacted local config discovery for DSH and Codex OpenCode Go |
@@ -89,3 +87,7 @@ node --check web/markdown.js
 ```
 
 [.gitignore](.gitignore) strictly excludes `data/steward_secret.json`, `data/kairoden.db*`, `data/starheaven.db*`, `data/*.png`, `data/dispatch_logs/`, and `browser_profile/` (including browser cookies). Run `git status --ignored` before pushing changes. See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines and Pre-1.0 versioning rules.
+
+## License
+
+Licensed under [MITNC-1.0](LICENSE). See [LICENSE](LICENSE) for full terms and conditions.

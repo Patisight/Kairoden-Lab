@@ -2,10 +2,7 @@
 
 **简体中文** | [English](README.en.md)
 
-> **当前版本**：`v0.8.2.0-beta.4`（抢先体验版 · Pre-1.0 · 2027-01-01）  
-> **许可证**：[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（`SPDX-License-Identifier: LicenseRef-MITNC-1.0`）  
-> *说明：采用社区通行的 **MITNC-1.0** 协议——除排除主体 **Anthropic, PBC** 及其关联方、爬虫、产品与服务（含 **Claude、Claude Code、ClaudeBot** 等）外，其余用户享有与 MIT 相同的自由使用与修改权限；衍生作品须继续保留第 2 条排除条款。注：按 OSI 标准定义，该协议属于源码可用（Source-Available）定制许可协议，而非 OSI 认证开源协议。*
-> **技术栈**：纯 Python 3.11+ 标准库（零第三方依赖）+ SQLite WAL + 原生 HTML/CSS/JS + 本地 Chrome/Edge CDP + MCP
+**版本**：`v0.8.2.0-beta.4`（抢先体验版） · **协议**：[MITNC-1.0](LICENSE) · **技术栈**：纯 Python 3.11+ 标准库 + SQLite WAL + 原生 HTML/CSS/JS + CDP + MCP
 
 面向科研团队与工程协作的**零依赖本地多 Agent 群聊协作、独立盲审、方法论沉淀与内置 AI 管家工作台**。支持自动探测并接入你电脑上已安装的多个本地 CLI Agent（**Antigravity、Codex、Codex · OpenCode Go、DeepSeek Harness、OpenCode、ZCode**），在同一项目群组内协同完成复杂研究与工程交付。
 
@@ -69,7 +66,8 @@ python3 -u server.py --port 8787 --open
 | `core.py` | SQLite WAL 数据层（项目、成员、群聊、任务门禁、盲审隔离、方法论与管家三层记忆） |
 | `dispatcher.py` | 跨平台 6 引擎自动探测与调度器、防卡死看门狗与插话控制 |
 | `steward.py` | 内置「Kairoden 管家」核心（双模式 LLM、三层记忆与滚动压缩、零开销巡检、分级执行器） |
-| `updater.py` | 零服务器 GitHub Releases 检查与安全 `git pull --ff-only` 更新器 |
+| `updater.py` | 零服务器 GitHub Releases 通道检查与基于计划的标签精准更新器 |
+| `plugins.py` | 可选扩展插件宿主（清单摘要校验、停用拦截与有界超时 MCP 代理） |
 | `mcp_server.py` | 供各 CLI Agent 调用的零依赖 stdio MCP 工具服务 |
 | `browser_bridge.py` | 跨平台 Chrome/Edge CDP 共享研究浏览器桥接器与 Cookie 直连下载 |
 | `local_engines.py` | 本机 DSH 与 Codex OpenCode Go 脱敏配置读取 |
@@ -89,3 +87,7 @@ node --check web/markdown.js
 ```
 
 本仓库 [.gitignore](.gitignore) 已默认严格屏蔽 `data/steward_secret.json`、`data/kairoden.db*`、`data/starheaven.db*`、`data/*.png`、`data/dispatch_logs/`、`browser_profile/`（含浏览器登录 Cookie）等全部本机私密数据。首次推送 GitHub 前建议运行 `git status --ignored` 再次核验。贡献规范与版本号约定见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+## 许可证
+
+本项目采用 [MITNC-1.0](LICENSE) 协议，完整条款请参阅 [LICENSE](LICENSE)。
