@@ -888,6 +888,76 @@ class PlatformTests(unittest.TestCase):
         self.assertTrue(rsum["legacy_unverified_verdict"])
         self.assertEqual(core.get_project(legacy_id)["verdict"], "通过")
 
+    def test_v082_beta5_steward_routing_supersede_and_review_dispatch(self):
+        import steward as st
+        p_main = core.list_projects()[0]["id"]
+        core.edit_project_mission(p_main, mission="Test mission", anchor="Verify end-to-end review dispatch and routing")
+        # Create a reviewer member enabled in review room
+        core.upsert_member({"id": "rev-alpha", "name": "审稿甲", "engine": "codex", "room": "review", "enabled": True, "is_new": True})
+        # Create a sealed review round (simulates real Proposal #4 scenario!)
+        sealed_id = f"{p_main}_sealed_rev"
+        conn = core.get_conn()
+        try:
+            parent_row = core.get_project(p_main)
+            conn.execute(
+                "INSERT INTO projects(id,name,root_path,parent_id,verdict,created_at,updated_at) VALUES (?,?,?,?,?,?,?)",
+                (sealed_id, "Old Sealed Review", parent_row["root_path"], p_main, "通过", core.now_iso(), core.now_iso()),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        # ST-01: Asking Steward while viewing sealed review room must route member_remind to root research group
+        props = st._enrich_and_store_proposals(
+            sealed_id, 0,
+            [{"action_type": "member_remind", "title": "Remind Codex", "reason": "task blocked",
+              "payload": {"member_id": "codex", "body": "Please prepare template", "project_id": sealed_id}}],
+            context_kind="task",
+        )
+        self.assertEqual(len(props), 1)
+        self.assertEqual(props[0]["payload"]["project_id"], p_main)
+        self.assertEqual(props[0]["payload"]["_meta"]["target_label"], "科研群")
+        res = st.execute_proposal(props[0]["id"], decision="approve")
+        self.assertEqual(res["proposal"]["status"], "applied")
+        self.assertIn("科研群", res["proposal"]["result_note"])
+
+        # ST-01: Legacy failed sealed-room reminder can retry straight into research group
+        legacy_fail = core.create_steward_proposal(
+            project_id=sealed_id, action_type="member_remind", title="Old failed remind",
+            payload={"member_id": "codex", "body": "Retry me", "project_id": sealed_id},
+        )
+        core.resolve_steward_proposal(legacy_fail["id"], "failed", "已封存")
+        retried = st.execute_proposal(legacy_fail["id"], decision="retry_research")
+        self.assertEqual(retried["proposal"]["status"], "applied")
+        self.assertIn("科研群", retried["proposal"]["result_note"])
+
+        # ST-02: Approving one playbook_merge auto-supersedes sibling pending merge touching same items
+        src = core.upsert_playbook_item({"track": "research", "title": "Rule Src", "rule": "S", "when_to_question": "B", "status": "pending"}, actor="dsh")["item"]
+        tgt = core.upsert_playbook_item({"track": "research", "title": "Rule Tgt", "rule": "T", "when_to_question": "B", "status": "active"}, actor="user")["item"]
+        p_old = st._enrich_and_store_proposals(p_main, 0, [{"action_type": "playbook_merge", "title": "Merge old", "payload": {"target_id": tgt["id"], "source_id": src["id"], "title": "Old", "rule": "Old rule"}}])[0]
+        p_new = st._enrich_and_store_proposals(p_main, 0, [{"action_type": "playbook_merge", "title": "Merge new", "payload": {"target_id": tgt["id"], "source_id": src["id"], "title": "New", "rule": "Refined rule"}}])[0]
+        st.execute_proposal(p_new["id"], decision="approve")
+        self.assertEqual(core.get_steward_proposal(p_old["id"])["status"], "superseded")
+
+        # ST-04: review_dispatch creates a new round inside the Review Group & task_create adds a task
+        suppressed: list[int] = []
+        disp_prop = st._enrich_and_store_proposals(
+            p_main, 0,
+            [{"action_type": "review_dispatch", "title": "派审 R9", "payload": {"round_label": "R9", "reviewers": ["rev-alpha"], "brief": "核查R9", "auto_wake": False}}],
+        )[0]
+        self.assertEqual(disp_prop["payload"]["_meta"]["origin_mode"], "dispatch")
+        disp_res = st.execute_proposal(disp_prop["id"], decision="approve", suppress_fn=suppressed.append)
+        self.assertTrue(disp_res["open_room_id"].startswith("review-"))
+        self.assertTrue(bool(suppressed))
+
+        t_prop = st._enrich_and_store_proposals(
+            p_main, 0,
+            [{"action_type": "task_create", "title": "新建核查任务", "payload": {"title": "核查图3单位", "owner": "codex", "priority": "P1"}}],
+        )[0]
+        t_res = st.execute_proposal(t_prop["id"], decision="approve")
+        self.assertEqual(t_res["proposal"]["status"], "applied")
+        self.assertTrue(any(t["title"] == "核查图3单位" for t in core.list_tasks(p_main)))
+
 if __name__=="__main__":
     unittest.main()
 

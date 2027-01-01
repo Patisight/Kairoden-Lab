@@ -15,7 +15,7 @@
         <div class="brand-meta">
           <div class="brand-title-row">
             <span class="brand-title">Kairoden Lab</span>
-            <button class="ver-pill beta" id="versionBtn" title="抢先体验版（测试中，点击查看更新或切换正式版通道）">v0.8.2.0-beta.4</button>
+            <button class="ver-pill beta" id="versionBtn" title="抢先体验版（测试中，点击查看更新或切换正式版通道）">v0.8.2.0-beta.5</button>
           </div>
           <div class="brand-sub-row">
             <div class="brand-sub" id="railConn"><span class="dot"></span> 本地已连接</div>
@@ -35,7 +35,7 @@
       <div class="channel-section">
         <div class="rail-sec-head">
           <span>群组</span>
-          <button class="link-btn" id="railNewReviewBtn" title="新建独立审核群">+ 送审</button>
+          <button class="link-btn" id="railNewReviewBtn" title="在评审群内新开一轮独立评审">+ 新轮次</button>
         </div>
         <div id="railChannels" class="rail-channels"></div>
       </div>
@@ -588,7 +588,7 @@
       <div class="modal-head"><strong id="reviewTitle">新建独立审核群</strong><button class="btn-subtle" data-close="reviewModal">关闭</button></div>
       <div class="modal-body">
         <div id="newReview">
-          <p class="muted-text">将在当前项目下新建独立审核轮次，自动冻结目标文件 SHA-256 指纹。选多名审稿员自动开启<b>背对背盲审隔离</b>（揭盲前互不可见消息、日志与历史检索）。默认<b>暂不唤醒</b>，入群提要求后再开工。</p>
+          <p class="muted-text">将在<b>评审群</b>内新增一轮独立评审记录，并自动冻结目标文件 SHA-256 指纹（群还是同一个评审群，审稿员不变，不同版本记录彼此隔离）。选多名审稿员自动开启<b>背对背盲审</b>，默认<b>暂不唤醒</b>。</p>
           <div class="form-2">
             <label class="field"><span>关联交付任务</span><select id="reviewTask"></select></label>
             <label class="field"><span>审核版本标签（如 v1 / v2-复审）</span><input type="text" id="reviewRoundLabel" placeholder="如 v1" /></label>
@@ -612,7 +612,7 @@
         </div>
         <div class="modal-foot">
           <button class="btn-subtle" data-close="reviewModal">取消</button>
-          <button class="btn-primary small" id="submitReview">建群并进入（先提要求）</button>
+          <button class="btn-primary small" id="submitReview">开新轮次并进入（先提要求）</button>
         </div>
       </div>
     </div>

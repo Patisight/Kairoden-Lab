@@ -1,10 +1,10 @@
 {
-  "current_version": "0.8.2.0-beta.4",
+  "current_version": "0.8.2.0-beta.5",
   "updated_at": "2027-01-01",
   "versioning_note": "Pre-1.0 四段式语义版本 v0.<阶段>.<功能>.<热修>（预发布版带 -beta.N/-rc.N 标识）",
   "issue_stats": {
-    "total_issues": 93,
-    "resolved_issues": 91,
+    "total_issues": 97,
+    "resolved_issues": 95,
     "open_issues": 2,
     "by_category": [
       { "category": "稳定性与并发调度", "count": 9, "resolved": 9 },
@@ -16,11 +16,25 @@
       { "category": "引擎适配与验证", "count": 5, "resolved": 3 },
       { "category": "方法论与群组体验", "count": 3, "resolved": 3 },
       { "category": "质量整改（QA-01~QA-17）", "count": 17, "resolved": 17 },
-      { "category": "内置管家与三层记忆治理", "count": 5, "resolved": 5 },
+      { "category": "内置管家与三层记忆治理", "count": 9, "resolved": 9 },
       { "category": "开源通用化、多引擎适配与更新机制", "count": 23, "resolved": 23 }
     ]
   },
   "versions": [
+    {
+      "version": "v0.8.2.0-beta.5",
+      "date": "2027-01-01",
+      "title": "抢先体验版：管家说人话升级与固定评审群",
+      "issues_fixed": 4,
+      "summary": "修复提案跨群串台与失败不刷新、自动替代冲突旧提案、补齐提案来源/影响范围与大白话回执、新增管家跨群派审与建任务，并将左栏收束为固定「评审群 + 轮次切换」。",
+      "issue_ids": ["ST-01", "ST-02", "ST-03", "ST-04"],
+      "highlights": [
+        "【ST-01】member_remind 等提案默认路由回科研群，支持封存失败提案一键改发科研群重试。",
+        "【ST-02】执行方法论提案后自动把同条目其余待审提案标为已替代（superseded）。",
+        "【ST-03】提案卡展示原样执行/管家已改写标签、目标群/受众与三行执行回执，失败即刻刷新。",
+        "【ST-04】管家支持 review_dispatch 一键派审与 task_create；左栏固定「科研群 + 评审群」，轮次收进顶部切换条。"
+      ]
+    },
     {
       "version": "v0.8.2.0-beta.4",
       "date": "2027-01-01",

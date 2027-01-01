@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.en.md)
 
-**版本**：`v0.8.2.0-beta.4`（抢先体验版） · **协议**：[MITNC-1.0](LICENSE) · **技术栈**：纯 Python 3.11+ 标准库 + SQLite WAL + 原生 HTML/CSS/JS + CDP + MCP
+**版本**：`v0.8.2.0-beta.5`（抢先体验版） · **协议**：[MITNC-1.0](LICENSE) · **技术栈**：纯 Python 3.11+ 标准库 + SQLite WAL + 原生 HTML/CSS/JS + CDP + MCP
 
 面向科研团队与工程协作的**零依赖本地多 Agent 群聊协作、独立盲审、方法论沉淀与内置 AI 管家工作台**。支持自动探测并接入你电脑上已安装的多个本地 CLI Agent（**Antigravity、Codex、Codex · OpenCode Go、DeepSeek Harness、OpenCode、ZCode**），在同一项目群组内协同完成复杂研究与工程交付。
 

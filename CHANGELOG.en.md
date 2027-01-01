@@ -2,9 +2,18 @@
 
 [简体中文台账](CHANGELOG.md) | **English**
 
-> **Current Version**: `v0.8.2.0-beta.4` (2027-01-01 · Early Access)  
+> **Current Version**: `v0.8.2.0-beta.5` (2027-01-01 · Early Access)  
 > **Versioning Scheme**: Pre-1.0 four-part semantic versioning `v0.<milestone>.<feature>.<patch>` (pre-releases append `-beta.N` / `-rc.N`)  
 > **Machine-Readable Ledger**: [ISSUES_AND_VERSIONS.json](ISSUES_AND_VERSIONS.json)
+
+---
+
+## v0.8.2.0-beta.5 · 2027-01-01 · Early Access: Steward Clarity, Cross-Room Dispatch & Fixed Review Group
+
+- **Fix Misrouted Reminders (`ST-01`)**: Proposals for `member_remind`, `task_update`, `task_create`, and `mission_update` now always target the root research group rather than whichever sealed review round the PI happened to view. Legacy failed reminders targeting a sealed round now expose a one-click **Retry in Research** action (`decision="retry_research"`).
+- **Auto-Supersede Conflicting Proposals (`ST-02`)**: Applying any `playbook_*` proposal marks sibling `pending` proposals touching the same rule IDs as `superseded`, and flags already-archived merge sources with a stale warning.
+- **Plain-Language Proposal Cards & Receipts (`ST-03`)**: Removed repetitive disclaimer boilerplate, added origin badges (`Direct` / `Rewritten` / `New Action` / `Dispatch Review`), explicit target/audience metadata, and structured action/result/next-step receipts. Approval failures now immediately refresh the Steward drawer.
+- **`review_dispatch`, `task_create` & Fixed Review Group (`ST-04`)**: Steward can now draft one-click review-assignment proposals (`review_dispatch`) for newly delivered drafts and create board tasks (`task_create`). The left rail now shows two fixed channels — **Research Group** and **Review Group** — with per-round switching (and `+ New Round`) inside the Review Group header, preserving full blind-review isolation and SHA-256 traceability without cluttering the sidebar.
 
 ---
 

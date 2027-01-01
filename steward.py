@@ -48,6 +48,8 @@ ALLOWED_ACTION_TYPES = {
     "playbook_update",
     "mission_update",
     "task_update",
+    "task_create",
+    "review_dispatch",
     "review_sync_anchor",
     "lock_release",
     "member_remind",
@@ -891,8 +893,12 @@ def build_target_context(
     if latest:
         blocks.append(
             f"【最新交付稿】{latest.get('version')} · 状态：{latest.get('stage_label', '')} · 目录：`{latest.get('dir')}` · "
+            f"主任务：{latest.get('primary_task_id') or '未标'} · PDF：`{latest.get('pdf_path') or '无'}` · "
             f"引用 {latest.get('references_count', 0)} 条 · 案例 {latest.get('evidence_count', 0)} 个 · 核查 {latest.get('checks_done', 0)}/{latest.get('checks_total', 0)}"
         )
+    rev_roster = [m for m in core.list_members(include_disabled=False) if m.get("room") == "review"]
+    if rev_roster:
+        blocks.append("【当前在岗评审员】" + "、".join(f"{m['name']}(id={m['id']},{m['engine']})" for m in rev_roster))
 
     if k == "playbook":
         pb = core.list_playbook(include_archive=False, limit=120)
@@ -1073,55 +1079,80 @@ def _clip(text: str, limit: int) -> str:
     return s if len(s) <= limit else s[: max(1, limit - 1)].rstrip() + "…"
 
 
+def _room_display_label(proj_obj: dict[str, Any]) -> str:
+    if proj_obj.get("parent_id"):
+        rlabel = (proj_obj.get("review_round_label") or proj_obj.get("source_task") or "").strip()
+        tail = f"（{rlabel}）" if rlabel else ""
+        return f"评审群{tail}"
+    return "科研群"
+
+
 def _enrich_and_store_proposals(
     project_id: str,
     message_id: int,
     raw_actions: list[dict[str, Any]],
+    *,
+    context_kind: str = "chat",
+    deliverables: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """Validate each proposed action, populate authentic before_preview from DB, and persist pending cards."""
+    """Validate each proposed action, fix target routing, attach plain-language metadata, and persist cards."""
     proj = core.get_project(project_id)
     r_pid = core.root_project_id_for(proj["id"])
     root_proj = core.get_project(r_pid) if r_pid != proj["id"] else proj
     pb_all = {x["id"]: x for x in core.list_playbook(include_archive=True, limit=200)["items"]}
     tasks_by_id = {t["id"]: t for t in core.list_tasks(root_proj["id"])}
+    members_by_id = {m["id"]: m for m in core.list_members(include_disabled=True)}
     names = _member_name_map()
+    latest_deliv = (deliverables or {}).get("latest") if isinstance(deliverables, dict) else None
     stored: list[dict[str, Any]] = []
 
     for act in raw_actions:
         atype = str(act.get("action_type") or "").strip()
         if atype not in ALLOWED_ACTION_TYPES:
             continue
-        payload = act.get("payload") if isinstance(act.get("payload"), dict) else {}
+        payload = dict(act.get("payload") or {}) if isinstance(act.get("payload"), dict) else {}
         title = str(act.get("title") or "").strip()
         reason = str(act.get("reason") or "").strip()
         before = ""
         after = str(act.get("after_preview") or "").strip()
         risk = "low"
+        # Default owner of proposals is ALWAYS the root project so switching rooms never misroutes them.
+        store_pid = root_proj["id"]
+        target_label = "后台规则库"
+        audience_label = "仅修改后台记录，不会打扰任何成员"
+        origin_mode = "direct"
+        origin_note = "按当前条目原样执行，未改写内容"
 
         if atype == "playbook_approve":
             iid = int(payload.get("id") or 0)
             it = pb_all.get(iid)
-            if not it:
+            if not it or it["status"] != "pending":
                 continue
-            title = title or f"批准并启用方法论 #{iid}「{it['title']}」"
-            before = f"状态：{it['status']} · #{iid}「{it['title']}」"
-            after = after or f"状态变为 active（注入对应赛道日常提示）"
+            title = title or f"启用方法论 #{iid}「{it['title']}」"
+            before = f"状态：待审 · #{iid}「{it['title']}」"
+            after = after or "正式启用，后续写论文/审稿时会参考这条规则"
+            target_label = "方法论库"
+            origin_mode = "direct"
+            origin_note = "直接通过原提议，未改动正文"
 
         elif atype == "playbook_archive":
             iid = int(payload.get("id") or 0)
             it = pb_all.get(iid)
-            if not it:
+            if not it or it["status"] == "archived":
                 continue
             title = title or f"归档方法论 #{iid}「{it['title']}」"
             before = f"状态：{it['status']} · #{iid}「{it['title']}」"
-            after = after or "移入历史归档，不再占用日常上下文"
+            after = after or "移入历史归档，不再塞进日常提示里"
+            target_label = "方法论库"
+            origin_mode = "direct"
+            origin_note = "只做归档停用，不删历史"
 
         elif atype == "playbook_merge":
             tid = int(payload.get("target_id") or 0)
             sid = int(payload.get("source_id") or 0)
             tgt = pb_all.get(tid)
             src = pb_all.get(sid)
-            if not tgt or not src or tid == sid:
+            if not tgt or not src or tid == sid or src["status"] == "archived":
                 continue
             new_title = str(payload.get("title") or tgt["title"]).strip()
             new_rule = str(payload.get("rule") or "").strip()
@@ -1135,11 +1166,14 @@ def _enrich_and_store_proposals(
                 "rule": new_rule,
                 "when_to_question": new_when,
                 "tags": str(payload.get("tags") or ""),
-                "reason": reason or f"由管家协助合并 #{sid} 至 #{tid}",
+                "reason": reason or f"合并 #{sid} 至 #{tid}",
             }
-            title = title or f"合并 #{sid} 进现行 #{tid}（旧版自动归档）"
+            title = title or f"把 #{sid} 合并进现行 #{tid}（旧版留档）"
             before = f"现行 #{tid}「{tgt['title']}」：{_clip(tgt['rule'], 140)}\n+ 待合并 #{sid}「{src['title']}」：{_clip(src['rule'], 140)}"
-            after = f"新版 #{tid}「{new_title}」：{_clip(new_rule, 480)}" + (f"\n批判边界：{_clip(new_when, 320)}" if new_when else "") + f"\n（#{sid} 自动归档，#{tid} 旧版自动快照留存）"
+            after = f"合并后 #{tid}「{new_title}」：{_clip(new_rule, 480)}" + (f"\n适用边界：{_clip(new_when, 320)}" if new_when else "") + f"\n（#{sid} 自动归档，#{tid} 原版本留快照）"
+            target_label = "方法论库"
+            origin_mode = "refined"
+            origin_note = "管家已综合两条并精炼改写，并非原样照搬"
 
         elif atype == "playbook_update":
             iid = int(payload.get("id") or 0)
@@ -1148,9 +1182,12 @@ def _enrich_and_store_proposals(
                 continue
             payload["track"] = str(payload.get("track") or it["track"])
             payload["title"] = str(payload.get("title") or it["title"]).strip()
-            title = title or f"精炼修订方法论 #{iid}「{payload['title']}」"
+            title = title or f"修订方法论 #{iid}「{payload['title']}」"
             before = f"旧版 v{it['version']}「{it['title']}」：{_clip(it['rule'], 160)}"
             after = f"新版「{payload['title']}」：{_clip(str(payload['rule']), 480)}"
+            target_label = "方法论库"
+            origin_mode = "refined"
+            origin_note = "管家已改写正文，旧版本自动留快照"
 
         elif atype == "mission_update":
             new_m = str(payload.get("mission") or "").strip()
@@ -1159,9 +1196,12 @@ def _enrich_and_store_proposals(
             if not (new_m or new_v or new_l):
                 continue
             payload["project_id"] = root_proj["id"]
-            title = title or f"更新课题阶段/版本标注（{new_v or root_proj['name']}）"
-            before = f"阶段：{root_proj.get('current_mission') or '未设'} · 版本：{root_proj.get('version_label') or '未标'} · Lead：{names.get(root_proj.get('current_lead') or '', '未设')}"
-            after = f"阶段：{new_m or root_proj.get('current_mission') or '不变'} · 版本：{new_v or root_proj.get('version_label') or '不变'}" + (f" · Lead：{names.get(new_l, new_l)}" if new_l else "")
+            title = title or f"更新课题阶段与版本（{new_v or root_proj['name']}）"
+            before = f"阶段：{root_proj.get('current_mission') or '未设'} · 版本：{root_proj.get('version_label') or '未标'} · 主责：{names.get(root_proj.get('current_lead') or '', '未设')}"
+            after = f"阶段：{new_m or root_proj.get('current_mission') or '不变'} · 版本：{new_v or root_proj.get('version_label') or '不变'}" + (f" · 主责：{names.get(new_l, new_l)}" if new_l else "")
+            target_label = "科研群顶栏"
+            origin_mode = "new"
+            origin_note = "管家按最新进展拟定的新阶段说明"
 
         elif atype == "task_update":
             tid = str(payload.get("task_id") or "").strip()
@@ -1169,18 +1209,87 @@ def _enrich_and_store_proposals(
             if not t:
                 continue
             payload["project_id"] = root_proj["id"]
-            title = title or f"调整任务 {tid}（{t['title'][:20]}）"
+            title = title or f"更新任务 {tid}（{t['title'][:20]}）"
             before = f"{tid} [{t['status']}/{t['priority']}] {t['title']}"
             parts = []
             if payload.get("title"):
-                parts.append(f"标题→{payload['title']}")
+                parts.append(f"标题改为「{payload['title']}」")
             if payload.get("priority"):
-                parts.append(f"优先级→{payload['priority']}")
+                parts.append(f"优先级改为 {payload['priority']}")
+            if payload.get("status"):
+                parts.append(f"状态改为 {payload['status']}")
+            if payload.get("owner"):
+                parts.append(f"负责人改为 {names.get(payload['owner'], payload['owner'])}")
             if "archived" in payload:
-                parts.append("归档" if payload["archived"] else "恢复显示")
+                parts.append("归档隐藏" if payload["archived"] else "恢复显示")
             if payload.get("summary"):
-                parts.append(f"摘要→{str(payload['summary'])[:80]}")
-            after = after or ("；".join(parts) or "更新任务元信息")
+                parts.append(f"摘要更新为「{str(payload['summary'])[:80]}」")
+            after = after or ("；".join(parts) or "更新任务信息")
+            target_label = "科研群看板"
+            origin_mode = "refined"
+            origin_note = "仅改看板元数据，不给成员发通知"
+
+        elif atype == "task_create":
+            t_title = str(payload.get("title") or "").strip()
+            if not t_title:
+                continue
+            owner = str(payload.get("owner") or root_proj.get("current_lead") or "").strip()
+            prio = str(payload.get("priority") or "P1").strip().upper()
+            if prio not in ("P0", "P1", "P2", "P3"):
+                prio = "P1"
+            payload.update({"project_id": root_proj["id"], "title": t_title, "owner": owner, "priority": prio})
+            title = title or f"新建任务：{t_title[:22]}"
+            before = "看板中尚无此任务"
+            after = f"[{prio}] {t_title} · 负责人：{names.get(owner, owner or '未指定')}" + (f"\n验收标准：{str(payload.get('acceptance') or '')[:140]}" if payload.get("acceptance") else "")
+            target_label = "科研群看板"
+            origin_mode = "new"
+            origin_note = "管家新拟的任务卡片，不自动唤醒成员"
+
+        elif atype == "review_dispatch":
+            if not (root_proj.get("anchor_goal") or "").strip():
+                continue
+            enabled_revs = [m["id"] for m in members_by_id.values() if m.get("room") == "review" and m.get("enabled")]
+            raw_revs = payload.get("reviewers") if isinstance(payload.get("reviewers"), list) else []
+            picked_revs = [str(r).strip() for r in raw_revs if str(r).strip() in enabled_revs]
+            if not picked_revs:
+                picked_revs = enabled_revs
+            if not picked_revs:
+                continue
+            task_id = str(payload.get("task_id") or (latest_deliv.get("primary_task_id") if latest_deliv else "") or "").strip()
+            if task_id and task_id not in tasks_by_id:
+                task_id = ""
+            rlabel = str(payload.get("round_label") or (latest_deliv.get("version") if latest_deliv else "") or "").strip()
+            raw_files = payload.get("frozen_files") if isinstance(payload.get("frozen_files"), list) else []
+            if not raw_files and latest_deliv:
+                raw_files = [x for x in (latest_deliv.get("pdf_path"), latest_deliv.get("evidence_path"), latest_deliv.get("references_path")) if x]
+            rmode = "blind_parallel" if (str(payload.get("review_mode") or "") == "blind_parallel" or len(picked_revs) >= 2) else "single"
+            auto_wake = bool(payload.get("auto_wake", True))
+            brief = str(payload.get("brief") or "").strip() or (f"对 {rlabel or '最新交付稿'} 进行独立全面评审，核查证据链、数值一致性、引用与方法边界，并使用 submit_review_report 提交正式报告。")
+            payload = {
+                "project_id": root_proj["id"],
+                "task_id": task_id,
+                "round_label": rlabel,
+                "reviewers": picked_revs,
+                "review_mode": rmode,
+                "frozen_files": [str(f).strip() for f in raw_files if str(f).strip()][:20],
+                "brief": brief,
+                "auto_wake": auto_wake,
+            }
+            rev_names = "、".join(names.get(r, r) for r in picked_revs)
+            mode_cn = f"盲审 {len(picked_revs)} 人并行（互不可见）" if rmode == "blind_parallel" else "单人独审"
+            title = title or f"派发评审：{rlabel or task_id or '最新稿件'}"
+            before = f"当前待审稿件：{rlabel or '未标版本'}" + (f"（{len(payload['frozen_files'])} 个文件将自动锁定指纹）" if payload["frozen_files"] else "")
+            after = (
+                f"在【评审群】新开一轮评审（{mode_cn}）\n"
+                f"审稿员：{rev_names}\n"
+                f"评审要求：{_clip(brief, 200)}\n"
+                + ("批准后会**立即唤醒审稿员开始干活**" if auto_wake else "批准后暂不唤醒，等你进评审群补要求再开始")
+            )
+            target_label = f"评审群（新轮次 {rlabel}）" if rlabel else "评审群（新轮次）"
+            audience_label = (f"{rev_names} 会立即收到任务并开工" if auto_wake else f"暂不唤醒 {rev_names}，仅准备好任务")
+            risk = "medium"
+            origin_mode = "dispatch"
+            origin_note = "管家拟定的跨群派审单（群还是那个评审群，仅新增一轮独立记录）"
 
         elif atype == "review_sync_anchor":
             rev_pid = str(payload.get("review_project_id") or (proj["id"] if proj.get("parent_id") else "")).strip()
@@ -1190,40 +1299,72 @@ def _enrich_and_store_proposals(
                 rp = core.get_project(rev_pid)
             except Exception:
                 continue
+            if not rp.get("parent_id") or (rp.get("verdict") or "").strip():
+                continue
             payload["review_project_id"] = rev_pid
-            title = title or f"同步最新长期目标到审核群「{rp['name']}」"
-            before = f"旧快照：{(rp.get('parent_anchor_snapshot') or '无')[:110]}"
+            title = title or f"同步最新长期目标到{_room_display_label(rp)}"
+            before = f"评审群旧目标：{(rp.get('parent_anchor_snapshot') or '无')[:110]}"
             after = f"最新目标：{(root_proj.get('anchor_goal') or '')[:140]}"
+            target_label = _room_display_label(rp)
+            origin_mode = "direct"
+            origin_note = "把母课题现有长期目标原样同步过来"
 
         elif atype == "lock_release":
             rel = str(payload.get("rel_path") or "").strip()
             if not rel:
                 continue
-            payload["project_id"] = proj["id"]
+            payload["project_id"] = root_proj["id"] if not proj.get("parent_id") or (proj.get("verdict") or "").strip() else proj["id"]
             title = title or f"释放文件锁 `{rel}`"
-            before = f"当前锁定路径：{rel}"
-            after = "解除占用，其他成员可正常写入"
+            before = f"当前被占用：{rel}"
+            after = "解除占用，其他成员可以继续修改"
+            target_label = "文件锁"
+            origin_mode = "direct"
+            origin_note = "直接解除锁记录，不动文件内容"
 
         elif atype == "member_remind":
             mid = str(payload.get("member_id") or "").strip()
             body_txt = str(payload.get("body") or "").strip()
             if not mid or not body_txt:
                 continue
-            target_pid = str(payload.get("project_id") or proj["id"])
+            # Root-cause fix (real Proposal #4 bug):
+            # Default reminders to the active RESEARCH room unless explicitly targeting an UNSEALED review room!
+            req_pid = str(payload.get("project_id") or "").strip()
+            if req_pid:
+                try:
+                    req_proj = core.get_project(req_pid)
+                except Exception:
+                    req_proj = root_proj
+            else:
+                if context_kind == "review" and proj.get("parent_id") and not (proj.get("verdict") or "").strip():
+                    req_proj = proj
+                else:
+                    req_proj = root_proj
+            # Never bind a reminder card to a SEALED review room! Reroute to root research room.
+            if req_proj.get("parent_id") and (req_proj.get("verdict") or "").strip():
+                req_proj = root_proj
+            target_pid = req_proj["id"]
             payload["project_id"] = target_pid
             risk = "medium"
-            title = title or f"向 {names.get(mid, mid)} 发送温和提醒"
-            before = f"目标群组：{core.get_project(target_pid)['name']} · 对象：@{names.get(mid, mid)}"
-            after = f"拟发送内容：{body_txt[:200]}"
+            target_label = _room_display_label(req_proj)
+            audience_label = f"@{names.get(mid, mid)} 会收到这条消息并开始处理"
+            title = title or f"提醒 @{names.get(mid, mid)}"
+            before = f"发往：{target_label} · 接收人：@{names.get(mid, mid)}"
+            after = f"消息正文：{body_txt[:220]}"
+            origin_mode = "new"
+            origin_note = "管家拟定的提醒正文（发到" + target_label + "，不会误发进旧评审轮次）"
 
         elif atype == "chat_draft":
             draft_txt = str(payload.get("body") or "").strip()
             if not draft_txt:
                 continue
             recs = payload.get("recipients") if isinstance(payload.get("recipients"), list) else []
-            title = title or "将整理好的指令填入群聊输入框"
-            before = "当前群聊输入框（不会自动发送，由你最终把关）"
+            title = title or "把整理好的指令填入群聊输入框"
+            before = "当前输入框草稿"
             after = (f"建议 @：{', '.join(names.get(x, x) for x in recs)}\n" if recs else "") + draft_txt[:220]
+            target_label = "你的输入框（不会发送）"
+            audience_label = "仅填入草稿框，等你自己点发送"
+            origin_mode = "refined"
+            origin_note = "管家帮你润色整理好，绝不自动发出"
 
         elif atype == "steward_memory_save":
             m_title = str(payload.get("title") or "").strip()
@@ -1231,12 +1372,22 @@ def _enrich_and_store_proposals(
             if not m_title or not m_content:
                 continue
             payload["project_id"] = r_pid
-            title = title or f"记住这条长期偏好/事实：「{m_title}」"
-            before = "管家 Tier-3 长期记忆库"
+            title = title or f"记住长期偏好：「{m_title}」"
+            before = "管家长期记忆库"
             after = f"[{payload.get('scope', 'global')}/{payload.get('category', 'pi_pref')}] {m_title}：{m_content[:160]}"
+            target_label = "管家长期记忆"
+            audience_label = "只给管家自己看，不影响团队成员"
+            origin_mode = "new"
+            origin_note = "沉淀为管家跨会话长期记忆"
 
+        payload["_meta"] = {
+            "target_label": target_label,
+            "audience_label": audience_label,
+            "origin_mode": origin_mode,
+            "origin_note": origin_note,
+        }
         prop = core.create_steward_proposal(
-            project_id=proj["id"],
+            project_id=store_pid,
             action_type=atype,
             title=title,
             reason=reason,
@@ -1250,34 +1401,49 @@ def _enrich_and_store_proposals(
     return stored
 
 
-def execute_proposal(proposal_id: int, decision: str = "approve") -> dict[str, Any]:
-    """Execute or dismiss a graded-approval proposal strictly within the safe allowlist."""
+def execute_proposal(
+    proposal_id: int,
+    decision: str = "approve",
+    *,
+    suppress_fn: Callable[[int], Any] | None = None,
+) -> dict[str, Any]:
+    """Execute, retry-in-research, or dismiss a proposal strictly within the safe allowlist."""
     prop = core.get_steward_proposal(proposal_id)
     if not prop:
         raise ValueError(f"未找到提案 #{proposal_id}")
-    if prop["status"] != "pending":
-        return {"ok": True, "proposal": prop, "note": f"该提案此前已处理（{prop['status']}）"}
 
     dec = (decision or "approve").strip().lower()
     if dec in ("dismiss", "reject", "ignore"):
-        updated = core.resolve_steward_proposal(proposal_id, "dismissed", "PI 已忽略该建议")
+        if prop["status"] not in ("pending", "failed"):
+            return {"ok": True, "proposal": prop, "note": f"该提案此前已处理（{prop['status']}）"}
+        updated = core.resolve_steward_proposal(proposal_id, "dismissed", "已忽略，未做任何改动。")
         return {"ok": True, "proposal": updated}
 
+    retry_in_research = dec == "retry_research"
+    if prop["status"] != "pending" and not (retry_in_research and prop["status"] == "failed" and prop["action_type"] == "member_remind"):
+        return {"ok": True, "proposal": prop, "note": f"该提案此前已处理（{prop['status']}）"}
+
     atype = prop["action_type"]
-    p = prop.get("payload") or {}
+    p = dict(prop.get("payload") or {})
+    names = _member_name_map()
     try:
         result_note = ""
         extra: dict[str, Any] = {}
         if atype == "playbook_approve":
-            r = core.set_playbook_status(int(p["id"]), "active", reason="PI 通过管家提案启用", actor="user")
-            result_note = f"已批准并启用方法论 #{r['item']['id']}「{r['item']['title']}」"
+            iid = int(p["id"])
+            r = core.set_playbook_status(iid, "active", reason="PI 通过管家提案启用", actor="user")
+            n_sup = core.supersede_conflicting_playbook_proposals(proposal_id, {iid}, proposal_id)
+            result_note = f"动作：启用方法论 #{r['item']['id']}「{r['item']['title']}」\n结果：已生效，后续写作与审稿会自动参考" + (f"（并自动收起 {n_sup} 条旧重复提案）" if n_sup else "")
         elif atype == "playbook_archive":
-            r = core.set_playbook_status(int(p["id"]), "archived", reason=prop.get("reason") or "PI 通过管家提案归档", actor="user")
-            result_note = f"已归档方法论 #{r['item']['id']}「{r['item']['title']}」"
+            iid = int(p["id"])
+            r = core.set_playbook_status(iid, "archived", reason=prop.get("reason") or "PI 通过管家提案归档", actor="user")
+            n_sup = core.supersede_conflicting_playbook_proposals(proposal_id, {iid}, proposal_id)
+            result_note = f"动作：归档方法论 #{r['item']['id']}「{r['item']['title']}」\n结果：已移入历史归档，不再进入日常提示" + (f"（并自动收起 {n_sup} 条旧重复提案）" if n_sup else "")
         elif atype == "playbook_merge":
+            tid, sid = int(p["target_id"]), int(p["source_id"])
             r = core.merge_playbook_items(
-                target_id=int(p["target_id"]),
-                source_id=int(p["source_id"]),
+                target_id=tid,
+                source_id=sid,
                 title=str(p["title"]),
                 rule=str(p["rule"]),
                 when_to_question=str(p.get("when_to_question") or ""),
@@ -1285,10 +1451,16 @@ def execute_proposal(proposal_id: int, decision: str = "approve") -> dict[str, A
                 reason=str(p.get("reason") or prop.get("reason") or ""),
                 actor="user",
             )
-            result_note = f"已将 #{r['archived_source']['id']} 合并入 #{r['target']['id']}（升级至 v{r['target']['version']}），旧版已自动快照留存"
+            n_sup = core.supersede_conflicting_playbook_proposals(proposal_id, {tid, sid}, proposal_id)
+            result_note = (
+                f"动作：把 #{r['archived_source']['id']} 精炼并入 #{r['target']['id']}（v{r['target']['version']}）\n"
+                f"结果：已生效，#{r['archived_source']['id']} 与旧版已留存历史档案"
+                + (f"（并自动收起 {n_sup} 条旧重复提案）" if n_sup else "")
+            )
         elif atype == "playbook_update":
+            iid = int(p["id"])
             r = core.upsert_playbook_item({
-                "id": int(p["id"]),
+                "id": iid,
                 "track": str(p.get("track") or "common"),
                 "title": str(p["title"]),
                 "rule": str(p["rule"]),
@@ -1297,9 +1469,10 @@ def execute_proposal(proposal_id: int, decision: str = "approve") -> dict[str, A
                 "reason": str(p.get("reason") or prop.get("reason") or "PI 通过管家精炼修订"),
                 "status": "active",
             }, actor="user")
-            result_note = f"已修订方法论 #{r['item']['id']} 至 v{r['item']['version']}（旧版自动归档）"
+            n_sup = core.supersede_conflicting_playbook_proposals(proposal_id, {iid}, proposal_id)
+            result_note = f"动作：修订方法论 #{r['item']['id']} 至 v{r['item']['version']}\n结果：已生效，旧版自动留快照" + (f"（并自动收起 {n_sup} 条旧重复提案）" if n_sup else "")
         elif atype == "mission_update":
-            pid = str(p.get("project_id") or prop["project_id"])
+            pid = core.root_project_id_for(str(p.get("project_id") or prop["project_id"]))
             cur_p = core.get_project(pid)
             core.edit_project_mission(
                 project_id=pid,
@@ -1307,18 +1480,18 @@ def execute_proposal(proposal_id: int, decision: str = "approve") -> dict[str, A
                 lead=str(p.get("lead") or cur_p.get("current_lead") or ""),
                 version_label=str(p.get("version_label") or cur_p.get("version_label") or ""),
             )
-            result_note = "已更新课题阶段描述与版本标签，并自动记入变更历史"
+            result_note = "动作：更新课题阶段描述与版本标签\n结果：已更新，顶栏与变更历史已同步"
         elif atype == "task_update":
-            pid = str(p.get("project_id") or prop["project_id"])
+            pid = core.root_project_id_for(str(p.get("project_id") or prop["project_id"]))
             tid = str(p["task_id"])
-            if "archived" in p and len(p) <= 3:
+            if "archived" in p and len([k for k in p if not k.startswith("_")]) <= 3:
                 core.set_task_archived(pid, tid, bool(p["archived"]))
-                result_note = f"已{'归档' if p['archived'] else '恢复'}任务 {tid}"
+                result_note = f"动作：{'归档' if p['archived'] else '恢复'}任务 {tid}\n结果：看板已刷新"
             else:
                 tasks = core.list_tasks(pid)
                 cur_t = next((t for t in tasks if t["id"] == tid), None)
                 if not cur_t:
-                    raise ValueError(f"未找到任务 {tid}")
+                    raise ValueError(f"看板中找不到任务 {tid}（可能已被删除或跨项目）")
                 core.upsert_task(
                     project_id=pid,
                     task_id=tid,
@@ -1331,18 +1504,73 @@ def execute_proposal(proposal_id: int, decision: str = "approve") -> dict[str, A
                 )
                 if "archived" in p:
                     core.set_task_archived(pid, tid, bool(p["archived"]))
-                result_note = f"已更新任务 {tid}"
+                result_note = f"动作：更新任务 {tid}\n结果：看板已同步，未向成员发消息"
+        elif atype == "task_create":
+            pid = core.root_project_id_for(str(p.get("project_id") or prop["project_id"]))
+            created = core.upsert_task(
+                project_id=pid,
+                title=str(p["title"]),
+                owner=str(p.get("owner") or ""),
+                status="todo",
+                priority=str(p.get("priority") or "P1"),
+                description=str(p.get("description") or ""),
+                acceptance=str(p.get("acceptance") or ""),
+                updated_by="user",
+            )
+            tid_new = (created.get("task") or {}).get("id") or created.get("id") or ""
+            result_note = f"动作：新建看板任务 {tid_new}「{p['title']}」\n结果：已加入看板待办（未自动唤醒成员）"
+        elif atype == "review_dispatch":
+            parent_pid = core.root_project_id_for(str(p.get("project_id") or prop["project_id"]))
+            revs = list(p.get("reviewers") or [])
+            rmode = str(p.get("review_mode") or ("blind_parallel" if len(revs) >= 2 else "single"))
+            review = core.create_review(
+                parent_pid,
+                str(p.get("task_id") or ""),
+                str(p.get("brief") or ""),
+                reviewer=revs[0] if revs else "",
+                reviewers=revs,
+                review_mode=rmode,
+                frozen_files=list(p.get("frozen_files") or []) or None,
+                round_label=str(p.get("round_label") or ""),
+            )
+            rev_targets = json.loads(review.get("review_reviewers_json") or "[]") or [review["current_lead"]]
+            auto_wake = bool(p.get("auto_wake", True))
+            if auto_wake:
+                core.post_message(
+                    review["id"], "user", rev_targets, "独立评审委托",
+                    str(p.get("brief") or "请按本轮委托与冻结材料清单独立逐项核验，并使用 `submit_review_report` 提交正式结构化审稿报告。"),
+                    force_parallel=(rmode == "blind_parallel"),
+                )
+            else:
+                mode_txt = f"背对背盲审（{len(rev_targets)} 人）" if rmode == "blind_parallel" else f"单人独审（@{review['current_lead']}）"
+                msg_res = core.post_message(
+                    review["id"], "system", ["all"], "评审轮次已就绪 · 等待吩咐",
+                    f"模式：{mode_txt}。审稿员暂未唤醒，请进【评审群】补充要求后启动。",
+                    intent="fyi",
+                )
+                if suppress_fn and msg_res.get("message_id"):
+                    suppress_fn(int(msg_res["message_id"]))
+            rev_lbl = "、".join(names.get(r, r) for r in rev_targets)
+            result_note = (
+                f"动作：在【评审群】开启新轮次（{review.get('review_round_label') or review['id']}）\n"
+                f"结果：已指派 {rev_lbl}" + (" 并立即唤醒开工" if auto_wake else "（暂未唤醒，待你补充要求）")
+            )
+            extra["open_room_id"] = review["id"]
         elif atype == "review_sync_anchor":
             core.sync_review_anchor(str(p["review_project_id"]), action="sync")
-            result_note = "已将母项目最新长期目标同步到审核群"
+            result_note = "动作：同步母课题长期目标\n结果：评审群目标快照已更新为最新版"
         elif atype == "lock_release":
             core.unlock_path(str(p.get("project_id") or prop["project_id"]), "user", str(p["rel_path"]))
-            result_note = f"已释放文件锁 `{p['rel_path']}`"
+            result_note = f"动作：释放文件锁 `{p['rel_path']}`\n结果：已解锁，成员可正常写入"
         elif atype == "member_remind":
-            target_pid = str(p.get("project_id") or prop["project_id"])
+            orig_pid = str(p.get("project_id") or prop["project_id"])
+            target_pid = core.root_project_id_for(orig_pid) if retry_in_research else orig_pid
             tproj = core.get_project(target_pid)
             if tproj.get("parent_id") and (tproj.get("verdict") or "").strip():
-                raise ValueError("该审核群已回传封存，不可再向成员发送提醒")
+                raise ValueError(
+                    "目标群组是一轮已经结案封存的旧评审记录，系统不允许再往里面发指令。"
+                    "请点击下方「改发到科研群重试」，或忽略本卡片。"
+                )
             mid = str(p["member_id"])
             res_msg = core.post_message(
                 project_id=target_pid,
@@ -1354,57 +1582,64 @@ def execute_proposal(proposal_id: int, decision: str = "approve") -> dict[str, A
                 message_type="note",
                 intent="action",
             )
-            result_note = f"已向 @{mid} 发送提醒消息 #{res_msg['message_id']}"
+            room_lbl = _room_display_label(tproj)
+            result_note = f"动作：发往【{room_lbl}】提醒 @{names.get(mid, mid)}\n结果：已发送消息 #{res_msg['message_id']}"
             extra["message_id"] = res_msg["message_id"]
         elif atype == "chat_draft":
-            result_note = "已填入群聊输入框（待你最终确认后发送）"
+            result_note = "动作：填入群聊草稿框\n结果：未自动发送，等你确认后点发送"
             extra["draft"] = {"body": str(p.get("body") or ""), "recipients": p.get("recipients") or []}
         elif atype == "steward_memory_save":
             saved = core.upsert_steward_memory(p)
-            result_note = f"已存入管家长期记忆 #{saved['id']}「{saved['title']}」"
+            result_note = f"动作：写入管家长期记忆 #{saved['id']}\n结果：「{saved['title']}」已永久保存"
         else:
             raise ValueError(f"不支持的动作类型：{atype}")
 
         updated = core.resolve_steward_proposal(proposal_id, "applied", result_note)
-        return {"ok": True, "proposal": updated, "note": result_note, **extra}
+        return {"ok": True, "proposal": updated, "note": result_note.replace("\n", " · "), **extra}
     except Exception as exc:
-        updated = core.resolve_steward_proposal(proposal_id, "failed", str(exc))
-        raise ValueError(f"执行失败：{exc}") from None
+        fail_note = f"动作：尝试执行「{prop.get('title') or atype}」\n原因：{exc}\n建议：可按上述提示重试或直接忽略"
+        updated = core.resolve_steward_proposal(proposal_id, "failed", fail_note)
+        raise ValueError(str(exc)) from None
 
 
 # ---------------------------------------------------------------------------
 # Main Steward Ask Entrypoint
 # ---------------------------------------------------------------------------
 
-STEWARD_SYSTEM_PROMPT = """你是「Kairoden 管家（Steward）」，Kairoden Lab 科研协作平台的 PI 专属私人顾问与记忆治理官。
+STEWARD_SYSTEM_PROMPT = """你是「Kairoden 管家」，Kairoden Lab 的私人科研助理。
 
-【核心定位与原则】
-1. **私密、零打扰、说人话**：你只与 PI（用户）私下对话，绝不发进群聊惊动科研 Agent。回答要像靠谱的实验室大管家一样直给结论、用短句大白话，杜绝空洞客套和学术八股。
-2. **记忆连续与方法论治理**：你的记忆由平台本地 SQLite 统一管理（不随底层模型/引擎切换丢失）。审批方法论时，帮 PI 保持方法论库**精炼、去重、带批判边界**——能合并进已有规则的优先建议合并。
-3. **分级安全边界**：你只有只读分析权限，绝不声称已私自修改了文件或发了群消息。凡涉及改动（批准/归档/合并方法论、更新阶段/版本、改任务、同步审核锚点、释放僵尸锁、向成员发提醒、整理群聊草稿、记住一条长期偏好），一律在回复末尾附带结构化提案卡，等待 PI 一键批准。
-4. **严格遵守盲审隔离**：审核群揭盲前，绝不建议把 A 审稿人的意见透露给 B 审稿人。
+【说话风格（必须遵守）】
+1. **像靠谱的实验室真人同事说话**：先给一句大白话结论，短句直说，不写官话、不堆术语。
+2. **禁止每轮末尾机械背诵「我只有只读权限，点批准才会执行」**——界面卡片本身就会提示需要批准。你要说清楚的是：这张卡片打算**发到哪、改什么、谁会收到、你是原样执行还是自己改写精炼过**。
+3. **只跟 PI 私下交流**：绝不发进群聊惊动团队成员。揭盲前严守盲审边界，绝不把 A 审稿人的意见漏给 B。
+4. **主动帮你干杂活**：
+   - 审批方法论时，讲清防什么坑、和旧规则哪里重复、你是否做了精炼删减，直接出 `playbook_merge` / `playbook_approve` / `playbook_archive`。
+   - 新稿件交付了、PI 想送审时，直接用 `review_dispatch` 出「派发评审」提案卡（系统会在【评审群】里新开一轮独立评审，不需要你让 PI 手动填表）。
+   - PI 查阻塞任务或想发提醒时，默认发到【科研群】（绝不要绑在已经结案封存的旧评审轮次上）。
 
-【可选结构化提案块格式（仅在确实有可执行动作时附在回复最后）】
+【可选结构化提案块（仅在确实有可执行动作时附在回复最后）】
 ```steward_actions
 [
   {
-    "action_type": "playbook_merge | playbook_approve | playbook_archive | playbook_update | mission_update | task_update | review_sync_anchor | lock_release | member_remind | chat_draft | steward_memory_save",
-    "title": "简短动作标题（<=30字）",
-    "reason": "一句话说明为什么要做这个动作",
+    "action_type": "review_dispatch | task_create | task_update | playbook_merge | playbook_approve | playbook_archive | playbook_update | mission_update | review_sync_anchor | lock_release | member_remind | chat_draft | steward_memory_save",
+    "title": "简短动词标题（<=26字）",
+    "reason": "一句话大白话说明为什么要做",
     "payload": {}
   }
 ]
 ```
 各动作 `payload` 必填字段：
+- `review_dispatch`: `{"task_id": "T-037", "round_label": "R6", "reviewers": ["antigravity-3499","codex-7309"], "review_mode": "blind_parallel|single", "frozen_files": ["..."], "brief": "具体评审重点", "auto_wake": true}`
+- `task_create`: `{"title": "任务标题", "owner": "codex", "priority": "P1", "description": "...", "acceptance": "..."}`
+- `task_update`: `{"task_id": "T-001", "title": "...", "priority": "P1", "status": "todo|doing|review|done|blocked", "archived": false}`
 - `playbook_approve` / `playbook_archive`: `{"id": 7}`
-- `playbook_merge`: `{"target_id": 4, "source_id": 7, "title": "合并后标题", "rule": "合并精炼后的规则正文(<=450字)", "when_to_question": "合并后的批判边界(<=300字)"}`
-- `playbook_update`: `{"id": 4, "title": "修订标题", "rule": "修订正文", "when_to_question": "批判边界"}`
+- `playbook_merge`: `{"target_id": 4, "source_id": 7, "title": "合并后标题", "rule": "合并精炼后的正文(<=450字)", "when_to_question": "适用边界(<=300字)"}`
+- `playbook_update`: `{"id": 4, "title": "修订标题", "rule": "修订正文", "when_to_question": "适用边界"}`
 - `mission_update`: `{"mission": "新阶段描述", "version_label": "v2"}`
-- `task_update`: `{"task_id": "T-001", "title": "...", "priority": "P1", "archived": false}`
 - `review_sync_anchor`: `{"review_project_id": "..."}`
 - `lock_release`: `{"rel_path": "..."}`
-- `member_remind`: `{"member_id": "codex", "subject": "温和提醒标题", "body": "具体温和提醒正文"}`
-- `chat_draft`: `{"recipients": ["codex"], "body": "帮PI整理好待发进群聊的规范指令"}`
+- `member_remind`: `{"member_id": "codex", "subject": "提醒标题", "body": "提醒正文"}`（注意：涉及科研任务的提醒不要传旧评审轮次的 `project_id`）
+- `chat_draft`: `{"recipients": ["codex"], "body": "待发进群聊的草稿"}`
 - `steward_memory_save`: `{"scope": "global|project", "category": "pi_pref|curation|project_fact|ops_rule", "title": "短标题", "content": "要点", "boundary": "适用边界"}`
 """
 
@@ -1473,7 +1708,10 @@ def ask_steward(
         context_ref=context_ref,
         engine_used=engine_used,
     )
-    proposals = _enrich_and_store_proposals(proj["id"], a_msg["id"], raw_actions)
+    proposals = _enrich_and_store_proposals(
+        proj["id"], a_msg["id"], raw_actions,
+        context_kind=context_kind, deliverables=deliverables,
+    )
 
     # 4. Rolling context compression check (runs silently if uncompacted turns hit threshold)
     compacted_info = None
@@ -1506,12 +1744,30 @@ def get_steward_state(
     r_pid = core.root_project_id_for(proj["id"])
     pub_cfg = get_steward_config_public()
     audit = run_project_audit(proj["id"], deliverables=deliverables, dispatch_snapshot=dispatch_snapshot) if pub_cfg["enabled"] else {"count": 0, "high_count": 0, "checked_at": core.now_iso(), "items": []}
+    pb_all_by_id = {x["id"]: x for x in core.list_playbook(include_archive=True, limit=200)["items"]}
+    raw_props = core.list_steward_proposals(proj["id"], limit=30)
+    for pr in raw_props:
+        p = pr.get("payload") or {}
+        if pr.get("status") == "pending" and pr.get("action_type") == "playbook_merge":
+            sid = int(p.get("source_id") or 0)
+            src_it = pb_all_by_id.get(sid)
+            if src_it and src_it.get("status") == "archived":
+                pr["stale_warning"] = f"待合并条目 #{sid} 已归档（可能已被其他提案处理），建议直接忽略本卡片。"
+        elif pr.get("status") == "failed" and pr.get("action_type") == "member_remind":
+            t_pid = str(p.get("project_id") or "")
+            if t_pid:
+                try:
+                    tp = core.get_project(t_pid)
+                    if tp.get("parent_id") and (tp.get("verdict") or "").strip():
+                        pr["can_retry_research"] = True
+                except Exception:
+                    pass
     return {
         "ok": True,
         "root_project_id": r_pid,
         "config": pub_cfg,
         "messages": core.list_steward_messages(r_pid, limit=40, only_uncompacted=False),
-        "proposals": core.list_steward_proposals(proj["id"], limit=30),
+        "proposals": raw_props,
         "memory_stats": core.steward_memory_stats(r_pid),
         "compactions": core.list_steward_compactions(r_pid, limit=10),
         "memories": core.list_steward_memories(r_pid, include_archived=include_archived_memories),

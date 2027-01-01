@@ -34,7 +34,7 @@ HERE = Path(__file__).resolve().parent
 WEB_DIR = HERE / "web"
 CHANGELOG_JSON_PATH = HERE / "ISSUES_AND_VERSIONS.json"
 CHANGELOG_MD_PATH = HERE / "CHANGELOG.md"
-PLATFORM_VERSION = "0.8.2.0-beta.4"
+PLATFORM_VERSION = "0.8.2.0-beta.5"
 
 _INSTANCE_MUTEX_HANDLE: Any = None
 _INSTANCE_LOCK_FH: Any = None
@@ -1032,6 +1032,7 @@ class Handler(BaseHTTPRequestHandler):
                 res = steward_mod.execute_proposal(
                     int(body["id"]),
                     decision=str(body.get("decision") or "approve"),
+                    suppress_fn=disp_mod.suppress_message,
                 )
                 _invalidate_steward_badge()
                 self._send_json(res)

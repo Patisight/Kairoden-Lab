@@ -4095,7 +4095,7 @@ def get_steward_proposal(proposal_id: int) -> dict[str, Any] | None:
 
 
 def resolve_steward_proposal(proposal_id: int, status: str, result_note: str = "") -> dict[str, Any]:
-    st = status if status in ("applied", "dismissed", "failed") else "dismissed"
+    st = status if status in ("applied", "dismissed", "failed", "superseded") else "dismissed"
     ts = now_iso()
     conn = get_conn()
     try:
@@ -4112,6 +4112,39 @@ def resolve_steward_proposal(proposal_id: int, status: str, result_note: str = "
     if d:
         d["payload"] = json.loads(d.get("payload_json") or "{}")
     return d
+
+
+def supersede_conflicting_playbook_proposals(exclude_id: int, item_ids: set[int], by_proposal_id: int) -> int:
+    """Mark pending playbook proposals referencing any touched playbook ID as superseded."""
+    if not item_ids:
+        return 0
+    ts = now_iso()
+    note = f"已被你批准的提案 #{by_proposal_id} 覆盖处理，无需重复执行。"
+    changed = 0
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        rows = conn.execute(
+            "SELECT id, action_type, payload_json FROM steward_proposals "
+            "WHERE status='pending' AND id!=? AND action_type IN ('playbook_approve','playbook_archive','playbook_merge','playbook_update')",
+            (int(exclude_id),),
+        ).fetchall()
+        for r in rows:
+            try:
+                p = json.loads(r["payload_json"] or "{}")
+            except Exception:
+                continue
+            touched = {int(p[k]) for k in ("id", "target_id", "source_id") if str(p.get(k) or "").isdigit()}
+            if touched & item_ids:
+                conn.execute(
+                    "UPDATE steward_proposals SET status='superseded', result_note=?, resolved_at=? WHERE id=?",
+                    (note, ts, int(r["id"])),
+                )
+                changed += 1
+        conn.execute("COMMIT")
+    finally:
+        conn.close()
+    return changed
 
 
 def steward_memory_stats(project_id: str) -> dict[str, Any]:

@@ -545,7 +545,7 @@
         return;
       }
       const checkedCount = document.querySelectorAll("#reviewMembersList input:checked").length;
-      const modeTxt = checkedCount >= 2 ? `建${checkedCount}人盲审群` : "建审核群";
+      const modeTxt = checkedCount >= 2 ? `新开${checkedCount}人盲审轮次` : "新开评审轮次";
       $("submitReview").textContent = $("reviewAutoWake").checked ? `${modeTxt}并立即唤醒` : `${modeTxt}并进入（先提要求）`;
     };
 
@@ -699,29 +699,40 @@
     const chBox = $("railChannels");
     if (!chBox) return;
     const curId = d.active_project ? d.active_project.id : "";
+    const inReview = !!(d.active_project && d.active_project.parent_id);
     const reviews = d.review_groups || [];
-    const chSig = `${rootId}|${curId}|` + reviews.map((r) => `${r.id}:${r.verdict || ""}:${r.source_task || ""}`).join(",");
+    const sortedReviews = reviews.slice().reverse();
+    const activeRound = sortedReviews.find((r) => !r.verdict) || sortedReviews[0] || null;
+    const chSig = `${rootId}|${curId}|` + sortedReviews.map((r) => `${r.id}:${r.verdict || ""}:${r.review_round_label || ""}`).join(",");
     if (chBox.dataset.sig === chSig) return;
     chBox.dataset.sig = chSig;
     chBox.textContent = "";
 
-    const mainCh = el("button", `ch-item ${curId === rootId ? "active" : ""}`);
+    const mainCh = el("button", `ch-item ${!inReview ? "active" : ""}`);
     mainCh.type = "button";
     mainCh.append(el("span", "ch-dot"), el("span", "ch-name", "科研群"));
     mainCh.onclick = () => switchRoom(rootId, false);
     chBox.appendChild(mainCh);
 
-    reviews.slice().reverse().forEach((r) => {
-      const btn = el("button", `ch-item ch-review ${curId === r.id ? "active" : ""}`);
-      btn.type = "button";
-      const label = r.source_task ? `审·${r.source_task}` : r.name.replace(/^独立审核\s*·\s*(专项\s*·\s*)?/, "审·");
-      const badgeTxt = r.verdict || "待回传";
-      const badgeCls = r.verdict === "通过" ? "ok" : (r.verdict === "需修改" || r.verdict === "证据不足" ? "fix" : "wait");
-      btn.append(el("span", "ch-dot review"), el("span", "ch-name", label), el("span", `ch-badge ${badgeCls}`, badgeTxt));
-      btn.title = r.name;
-      btn.onclick = () => switchRoom(r.id, false);
-      chBox.appendChild(btn);
-    });
+    const revCh = el("button", `ch-item ch-review ${inReview ? "active" : ""}`);
+    revCh.type = "button";
+    const openCount = sortedReviews.filter((r) => !r.verdict).length;
+    const badgeTxt = !activeRound
+      ? "未开轮"
+      : (openCount > 0 ? `${activeRound.review_round_label || "进行中"}` : (activeRound.verdict || "已结案"));
+    const badgeCls = !activeRound
+      ? ""
+      : (openCount > 0 ? "wait" : (activeRound.verdict === "通过" ? "ok" : "fix"));
+    revCh.append(el("span", "ch-dot review"), el("span", "ch-name", "评审群"));
+    if (badgeTxt) revCh.append(el("span", `ch-badge ${badgeCls}`, badgeTxt));
+    revCh.title = sortedReviews.length
+      ? `评审群（共 ${sortedReviews.length} 轮评审记录，可在群内顶部切换轮次）`
+      : "评审群（暂无评审轮次，点击发起首轮）";
+    revCh.onclick = () => {
+      if (activeRound) switchRoom(activeRound.id, false);
+      else showReview("", true);
+    };
+    chBox.appendChild(revCh);
   }
 
   $("projectSelect").onchange = async (e) => {
@@ -1280,8 +1291,26 @@
       area.appendChild(rc);
     }
 
-    // 2. Review Room Banners (QA-01, QA-02, QA-04, QA-05)
+    // 2. Review Group Fixed Round Switcher & Banners (single permanent Review Group!)
     if (review) {
+      const rounds = (d.review_groups || []).slice().reverse();
+      if (rounds.length) {
+        const rb = el("div", "rev-round-bar");
+        rb.append(el("strong", "", "评审轮次"));
+        const rSel = document.createElement("select");
+        rounds.forEach((rv) => {
+          const stTxt = rv.verdict ? `已结案 · ${rv.verdict}` : "评审中";
+          const lbl = `${rv.review_round_label || rv.source_task || "专项"} · ${stTxt} · ${rv.name.replace(/^(?:独立审核|盲审\d+人)\s*·\s*/, "").slice(0, 26)}`;
+          const opt = new Option(lbl, rv.id);
+          if (rv.id === d.active_project.id) opt.selected = true;
+          rSel.appendChild(opt);
+        });
+        rSel.onchange = () => switchRoom(rSel.value, false);
+        const newRndBtn = el("button", "mini-btn accent", "+ 新开一轮评审");
+        newRndBtn.onclick = () => showReview("", true);
+        rb.append(rSel, newRndBtn);
+        area.appendChild(rb);
+      }
       if (d.anchor_drifted) {
         const ab = el("div", "banner-warn");
         ab.appendChild(el("span", "", "⚠ 母项目「长期目标」已变更，本审核群仍保留送审时的旧目标快照。"));
@@ -3213,18 +3242,26 @@
   };
 
   // --- v8.0 Embedded AI Steward ("Kairoden Steward") ---
-  const ST_ACTION_LABEL = {
+    const ST_ACTION_LABEL = {
     playbook_approve: "批准方法论",
     playbook_archive: "归档方法论",
     playbook_merge: "合并精炼方法论",
     playbook_update: "修订方法论",
     mission_update: "更新阶段/版本",
     task_update: "调整任务",
+    task_create: "新建看板任务",
+    review_dispatch: "派发评审任务",
     review_sync_anchor: "同步审核目标",
     lock_release: "释放文件锁",
     member_remind: "发送温和提醒",
     chat_draft: "群聊指令草稿",
     steward_memory_save: "存入长期记忆",
+  };
+  const ST_ORIGIN_LABEL = {
+    direct: "原样执行",
+    refined: "管家已改写",
+    new: "新拟动作",
+    dispatch: "跨群派审",
   };
   const ST_CAT_LABEL = { pi_pref: "PI 偏好", curation: "记忆治理", project_fact: "课题脉络", ops_rule: "运维经验" };
 
@@ -3233,6 +3270,7 @@
     if (!box) return;
     box.textContent = "";
     const review = !!(state && state.active_project && state.active_project.parent_id);
+    const latestVer = state && state.deliverables && state.deliverables.latest ? state.deliverables.latest.version : "";
     let chips = [];
     if (currentView === "memory") {
       chips = [
@@ -3241,8 +3279,8 @@
       ];
     } else if (review) {
       chips = [
-        { lbl: "解读审稿意见", k: "review", r: activeProjectId, p: "用人话帮我总结这轮审核的核心意见、硬伤与可放行项。" },
-        { lbl: "巡检审稿规范", k: "inspect", r: activeProjectId, p: "检查当前审核群有没有目标漂移或漏走正式报告提交的情况，给修复提案。" },
+        { lbl: "解读审稿意见", k: "review", r: activeProjectId, p: "用人话帮我总结这轮评审的核心意见、硬伤与可放行项。" },
+        { lbl: "巡检审稿规范", k: "inspect", r: activeProjectId, p: "检查当前评审轮次有没有目标漂移或漏走正式报告提交的情况，给修复提案。" },
       ];
     } else if (currentView === "board") {
       chips = [
@@ -3260,6 +3298,14 @@
         { lbl: "全面巡检修复", k: "inspect", r: "", p: "对当前课题做一次全面体检（阶段版本、任务漂移、待审方法论、文件锁），给出可一键批准的修复提案卡。" },
         { lbl: "帮我拟发群指令", k: "chat", r: "", p: "帮我根据当前最新进展，起草一段清晰不啰嗦的下一步工作指示草稿（填入群聊框待我确认，不要自动发）。" },
       ];
+      if (latestVer) {
+        chips.unshift({
+          lbl: `派审 ${latestVer}`,
+          k: "chat",
+          r: latestVer,
+          p: `新版 ${latestVer} 已经交付了，请帮我起草一张派发到「评审群」的评审任务提案卡（选当前在岗审稿员并锁定最新文件指纹），等我批准后直接开工。`,
+        });
+      }
     }
     chips.forEach((c) => {
       const b = el("button", "st-qchip", c.lbl);
@@ -3270,16 +3316,33 @@
   }
 
   function renderStewardProposalCard(prop) {
+    const meta = (prop.payload && prop.payload._meta) || {};
     const card = el("div", `st-prop-card ${prop.status || "pending"}`);
     const head = el("div", "st-prop-head");
     head.append(
       el("span", "st-prop-type", ST_ACTION_LABEL[prop.action_type] || prop.action_type),
-      el("span", "st-prop-title", prop.title || "建议操作"),
     );
+    if (meta.origin_mode && ST_ORIGIN_LABEL[meta.origin_mode]) {
+      const og = el("span", `st-prop-origin ${meta.origin_mode}`, ST_ORIGIN_LABEL[meta.origin_mode]);
+      og.title = meta.origin_note || "";
+      head.appendChild(og);
+    }
+    head.appendChild(el("span", "st-prop-title", prop.title || "建议操作"));
     if (prop.status === "applied") head.appendChild(el("span", "st st-done", "已执行"));
     else if (prop.status === "dismissed") head.appendChild(el("span", "st st-disabled", "已忽略"));
+    else if (prop.status === "superseded") head.appendChild(el("span", "st st-disabled", "已替代"));
     else if (prop.status === "failed") head.appendChild(el("span", "st st-failed", "执行失败"));
     card.appendChild(head);
+
+    if (meta.target_label || meta.audience_label) {
+      const mRow = el("div", "st-prop-meta");
+      if (meta.target_label) mRow.appendChild(el("span", "", `目标：${meta.target_label}`));
+      if (meta.audience_label) mRow.appendChild(el("span", "muted-text", `· ${meta.audience_label}`));
+      card.appendChild(mRow);
+    }
+    if (prop.stale_warning) {
+      card.appendChild(el("div", "st-stale-warn", `⚠ ${prop.stale_warning}`));
+    }
     if (prop.reason) card.appendChild(el("div", "st-prop-reason", prop.reason));
     if (prop.before_preview || prop.after_preview) {
       const diff = el("div", "st-diff-box");
@@ -3287,48 +3350,56 @@
       if (prop.after_preview) diff.appendChild(el("div", "st-diff-after", `改后：${prop.after_preview}`));
       card.appendChild(diff);
     }
+    const doProposal = async (decision, btn) => {
+      if (btn) btn.disabled = true;
+      try {
+        const r = await apiPost("/api/steward/proposal", { id: prop.id, decision });
+        if (r.draft) {
+          const inp = $("composerInput");
+          if (inp) {
+            inp.value = r.draft.body || "";
+            if (Array.isArray(r.draft.recipients) && r.draft.recipients.length) {
+              selectedRecipients = new Set(r.draft.recipients);
+              renderRecipientBar();
+            }
+            switchView("chat");
+            inp.focus();
+          }
+        }
+        toast(r.note || "已处理", 4000);
+        await refreshStewardPanel();
+        fetchState();
+        if (currentView === "memory" && memSubTab === "playbook") loadPlaybook();
+        if (r.open_room_id) switchRoom(r.open_room_id, false);
+      } catch (e) {
+        toast("未能执行：" + e.message, 5200);
+        // Always refresh card status so failed state & retry buttons appear immediately!
+        await refreshStewardPanel();
+      }
+    };
     if (prop.status === "pending") {
       const acts = el("div", "st-prop-acts");
-      const okLbl = prop.action_type === "chat_draft" ? "填入群聊框" : "批准执行";
+      const okLbl = prop.action_type === "chat_draft"
+        ? "填入群聊框"
+        : (prop.action_type === "review_dispatch" ? "派发到评审群" : "批准执行");
       const okBtn = el("button", "mini-btn accent", okLbl);
-      okBtn.onclick = async () => {
-        okBtn.disabled = true;
-        try {
-          const r = await apiPost("/api/steward/proposal", { id: prop.id, decision: "approve" });
-          if (r.draft) {
-            const inp = $("composerInput");
-            if (inp) {
-              inp.value = r.draft.body || "";
-              if (Array.isArray(r.draft.recipients) && r.draft.recipients.length) {
-                selectedRecipients = new Set(r.draft.recipients);
-                renderRecipientBar();
-              }
-              switchView("chat");
-              inp.focus();
-            }
-          }
-          toast(r.note || "已按批准执行", 3600);
-          await refreshStewardPanel();
-          fetchState();
-          if (currentView === "memory" && memSubTab === "playbook") loadPlaybook();
-        } catch (e) {
-          toast(e.message, 4800);
-          okBtn.disabled = false;
-        }
-      };
+      okBtn.onclick = () => doProposal("approve", okBtn);
       const noBtn = el("button", "mini-btn", "忽略");
-      noBtn.onclick = async () => {
-        noBtn.disabled = true;
-        try {
-          await apiPost("/api/steward/proposal", { id: prop.id, decision: "dismiss" });
-          await refreshStewardPanel();
-          fetchState();
-        } catch (e) { toast(e.message); noBtn.disabled = false; }
-      };
+      noBtn.onclick = () => doProposal("dismiss", noBtn);
       acts.append(okBtn, noBtn);
       card.appendChild(acts);
-    } else if (prop.result_note) {
-      card.appendChild(el("div", "muted-text", `${prop.status === "applied" ? "✓ " : ""}${prop.result_note}`));
+    } else if (prop.status === "failed" && prop.can_retry_research) {
+      const acts = el("div", "st-prop-acts");
+      const retryBtn = el("button", "mini-btn accent", "改发到科研群重试");
+      retryBtn.onclick = () => doProposal("retry_research", retryBtn);
+      const noBtn = el("button", "mini-btn", "忽略");
+      noBtn.onclick = () => doProposal("dismiss", noBtn);
+      acts.append(retryBtn, noBtn);
+      card.appendChild(acts);
+    }
+    if (prop.result_note) {
+      const rc = el("div", `st-receipt-box ${prop.status || ""}`, prop.result_note);
+      card.appendChild(rc);
     }
     return card;
   }
