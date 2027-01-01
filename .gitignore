@@ -1,0 +1,48 @@
+# ==============================================================================
+# Kairoden Lab (.gitignore)
+# 保护所有本机密钥、隐私研究数据、浏览器 Cookie、运行日志与缓存不误提交到 GitHub
+# ==============================================================================
+
+# 1. 密钥与私密运行数据（严禁入库！）
+data/steward_secret.json
+data/kairoden.db
+data/kairoden.db-wal
+data/kairoden.db-shm
+data/starheaven.db
+data/starheaven.db-wal
+data/starheaven.db-shm
+data/*.png
+data/browser_latest.png
+data/server.pid
+data/*.lock
+data/dispatch_logs/
+data/reviews/
+data/playbook/
+data/steward/
+data/steward_sandbox/
+*.env
+.env
+.env.*
+*secret*.json
+*credentials*
+
+# 2. 内置共享研究浏览器配置（含个人机构登录 Cookie 与缓存，严禁入库！）
+browser_profile/
+
+# 3. 个人课题测评、旧迁移脚本与默认本地测试工作区（公开仓库默认忽略）
+测试反馈报告/
+migrate_emc.py
+workspace/
+
+# 4. Python / 系统 / 编辑器缓存
+__pycache__/
+*.py[cod]
+*$py.class
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kairoden Lab · 多 Agent 协作平台</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Rail -->
+    <aside class="rail">
+      <div class="rail-brand">
+        <div class="brand-logo">KL</div>
+        <div class="brand-meta">
+          <div class="brand-title-row">
+            <span class="brand-title">Kairoden Lab</span>
+            <button class="ver-pill" id="versionBtn" title="查看版本更新、问题统计与远程更新">v0.8.1.0</button>
+          </div>
+          <div class="brand-sub" id="railConn"><span class="dot"></span> 本地已连接</div>
+        </div>
+      </div>
+
+      <!-- Top-Level Project Switcher (real projects only, never mixed with review groups) -->
+      <div class="rail-block-label">项目</div>
+      <div class="proj-switcher">
+        <select id="projectSelect" title="切换科研课题项目"></select>
+        <button class="icon-btn proj-add-btn" id="newProjectBtn" title="新建项目">+</button>
+      </div>
+
+      <!-- Group / Channel Switcher inside active project -->
+      <div class="channel-section">
+        <div class="rail-sec-head">
+          <span>群组</span>
+          <button class="link-btn" id="railNewReviewBtn" title="新建独立审核群">+ 送审</button>
+        </div>
+        <div id="railChannels" class="rail-channels"></div>
+      </div>
+
+      <nav class="rail-nav">
+        <button class="nav-item active" data-view="chat">
+          <span class="nav-ico">💬</span><span>群聊</span>
+          <span class="nav-badge" id="navPendingBadge" hidden>0</span>
+        </button>
+        <button class="nav-item" data-view="activity">
+          <span class="nav-ico">👁</span><span>工作台</span>
+          <span class="nav-badge live" id="navLiveBadge" hidden>0</span>
+        </button>
+        <button class="nav-item" data-view="board">
+          <span class="nav-ico">📋</span><span>看板</span>
+        </button>
+        <button class="nav-item" data-view="lit">
+          <span class="nav-ico">📚</span><span>文献</span>
+        </button>
+        <button class="nav-item" data-view="memory">
+          <span class="nav-ico">🧠</span><span>记忆与方法</span>
+          <span class="nav-badge warn" id="navPlaybookBadge" hidden>0</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <span class="nav-ico">👥</span><span>成员设置</span>
+        </button>
+      </nav>
+
+      <div class="rail-section">
+        <div class="rail-sec-head">
+          <span>在岗成员 (<span id="railMemberCount">0</span>)</span>
+          <div style="display:flex;gap:2px;">
+            <button class="icon-btn" id="quickAddMemberBtn" title="新增或克隆成员">+</button>
+            <button class="icon-btn" id="probeBtn" title="重新检测 CLI 与模型清单">↻</button>
+          </div>
+        </div>
+        <div id="railAgents" class="rail-agents"></div>
+      </div>
+
+      <div class="rail-footer">
+        <button class="auto-switch on" id="autoToggle">
+          <span class="dot" id="autoDot"></span>
+          <span id="autoLabel">自动调度: 开启</span>
+        </button>
+        <div class="rail-footer-row-3">
+          <button class="btn-subtle" id="notifyBtn" title="开启桌面提醒（待确认/需登录时弹窗）">提醒</button>
+          <button class="btn-subtle" id="themeBtn" title="切换深浅色主题">浅色</button>
+          <button class="btn-danger-outline" id="shutdownBtn">关闭</button>
+        </div>
+      </div>
+    </aside>
+    <div class="splitter v-split" id="splitRail" title="拖动调节左栏宽度，双击还原"></div>
+
+    <!-- Center Stage -->
+    <main class="stage">
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="room-pill" id="roomLabel">科研群</span>
+          <div class="view-title" id="topbarTitle">团队群聊</div>
+          <button class="goal-chip" id="anchorBtn" title="点击编辑长期目标与阶段任务">
+            <span class="goal-chip-k">长期目标</span>
+            <span id="anchorText">点击设置长期目标</span>
+          </button>
+        </div>
+        <div class="topbar-right">
+          <button class="lead-pill" id="missionChip" title="点击编辑阶段任务或切换主责 Lead">
+            <span id="leadTag">Lead: 未指定</span>
+          </button>
+          <span class="round-pill" id="roundPill">0 进行中</span>
+          <button class="btn-subtle" id="chatSearchToggleBtn" title="检索全部历史消息（含 #消息号 / 关键词 / 成员 / 任务）">🔍 历史</button>
+          <button class="btn-subtle" id="returnResearch" hidden>返回科研群</button>
+          <button class="btn-primary small" id="reviewBtn">独立送审</button>
+          <button class="btn-subtle" id="toggleInspectorBtn">侧栏</button>
+        </div>
+      </header>
+      <div class="stage-strip" id="stageStrip" hidden>
+        <span class="stage-strip-text" id="missionText"></span>
+        <button class="link-btn" id="stageEditBtn">编辑</button>
+      </div>
+      <!-- VIEW 1: GROUP CHAT -->
+      <section class="view active" id="view-chat">
+        <!-- Collapsible Historical Chat Search Bar (QA-12) -->
+        <div id="chatSearchBar" class="chat-search-bar" hidden>
+          <input type="text" id="chatSearchInput" placeholder="输入 #消息号（如 #88 / #293）或关键词回车检索全历史…" />
+          <select id="chatSearchSender"><option value="">全部发言人</option></select>
+          <button type="button" class="btn-primary small" id="chatSearchRunBtn">检索</button>
+          <button type="button" class="btn-subtle" id="chatSearchClearBtn">清除</button>
+          <div id="chatSearchResults" class="chat-search-results" hidden></div>
+        </div>
+
+        <!-- Dynamic PI Deliverable Summary / Review Lifecycle / Recovery Banners (QA-02/04/05/07/10) -->
+        <div id="roomBannersArea" class="room-banners-area"></div>
+        <div id="pendingQuestions" class="pending-area"></div>
+        <div id="chatStream" class="chat-stream"></div>
+        <div id="liveBannerArea" class="live-banner-area"></div>
+
+        <div class="composer">
+          <div class="splitter h-split" id="splitComposer" title="拖动调节输入框高度，双击还原"></div>
+          <div class="composer-toolbar">
+            <div class="mode-pills">
+              <button class="mode-pill active" data-mode="chat">群聊 / 多选 @</button>
+              <button class="mode-pill" data-mode="lead">分派阶段任务</button>
+            </div>
+            <div class="composer-opts">
+              <button type="button" class="routing-pill" id="routingModeBtn" hidden title="点击切换主责统筹或全员并行开工"></button>
+              <label class="chk-pill" title="关闭后仅留记录，不自动启动 Agent">
+                <input type="checkbox" id="autoWakeChk" checked /> 自动唤醒
+              </label>
+              <label class="chk-pill" title="仅告知或签收，不触发任何成员回复或续跑（QA-08）">
+                <input type="checkbox" id="fyiIntentChk" /> 仅告知
+              </label>
+              <label class="chk-pill" id="forceParallelWrap" hidden>
+                <input type="checkbox" id="forceParallelChk" /> 并行全部
+              </label>
+              <button type="button" class="btn-subtle" id="attachBtn" title="搜索并引用当前项目任意目录的文件">引用文件</button>
+              <div id="leadSelectWrap" hidden></div>
+            </div>
+          </div>
+
+          <!-- Multi-select @ recipient chip bar -->
+          <div id="recipientBar" class="recipient-bar"></div>
+
+          <!-- Quote Reply Bar -->
+          <div id="replyBar" class="reply-bar" hidden>
+            <div class="reply-bar-text" id="replyBarText"></div>
+            <button type="button" class="icon-btn" id="replyCancelBtn" title="取消引用">×</button>
+          </div>
+          <!-- Mid-run Interjection Bar (auto-appears whenever a targeted member is running!) -->
+          <div id="interjectBar" class="interject-bar" hidden>
+            <span class="interject-hint" id="interjectHint">⚡ 选中成员正在运行，发送方式：</span>
+            <div class="interject-pills" id="interjectPills">
+              <button type="button" class="ij-pill active" data-ij="interrupt" title="立即中断正在执行的步骤，带入你的新指令同会话重启（推荐）">⚡ 立即插话</button>
+              <button type="button" class="ij-pill" data-ij="inject" title="不打断当前步骤，Agent 下次调工具时立即收到你的插话">📥 温和注入</button>
+              <button type="button" class="ij-pill" data-ij="queue" title="等当前这轮全部跑完再处理">⏳ 排到本轮后</button>
+            </div>
+          </div>
+
+          <!-- Steer Banner -->
+          <div id="steerBar" class="reply-bar steer-bar" hidden>
+            <div class="reply-bar-text" id="steerBarText"></div>
+            <button type="button" class="icon-btn" id="steerCancelBtn" title="取消插话模式">×</button>
+          </div>
+
+          <div id="attachPopover" class="popover" hidden>
+            <input type="text" id="attachSearch" placeholder="搜索项目文件（如 05_综述、BRIEF、AGENTS）…" />
+            <div id="attachList" class="popover-list"></div>
+          </div>
+          <div id="mentionPopover" class="popover mention-pop" hidden></div>
+          <div class="composer-input-row">
+            <textarea id="composerInput" rows="2" placeholder="输入消息… 可点击上方成员标签精准多选 @ 任意 1~N 人，或输入 @ 联想；Ctrl+Enter 发送"></textarea>
+            <button id="sendBtn" class="btn-primary">发送</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: HUMAN-READABLE MEMBER WORK CONSOLE -->
+      <section class="view" id="view-activity">
+        <div class="view-toolbar work-toolbar">
+          <div class="work-member-tabs" id="workMemberTabs"></div>
+          <div class="view-toolbar-right">
+            <select id="workRunSelect" class="work-run-select" title="切换查看该成员的历史运行轮次"></select>
+            <button class="btn-subtle" id="workTechToggleBtn" title="查看底层 JSONL 步骤与原始终端日志">🔧 技术日志</button>
+            <button class="btn-subtle" id="cleanupLogsBtn" title="清理过旧的底层运行日志释放空间">清理旧日志</button>
+          </div>
+        </div>
+        <div id="memberWorkMain" class="member-work-main">
+          <div class="empty-state">请选择上方任意一位成员，查看它现在做到哪了、产出了哪些文件、以及像日常对话一样清晰的工作过程。</div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: KANBAN BOARD -->
+      <section class="view" id="view-board">
+        <div class="view-toolbar">
+          <div class="filter-group" id="boardFilters">
+            <button class="filter-chip active" data-bf="active">当前活跃</button>
+            <button class="filter-chip" data-bf="waiting_pi">等待 PI 材料</button>
+            <button class="filter-chip" data-bf="drifted">文件已变更</button>
+            <button class="filter-chip" data-bf="all">全部（含历史归档）</button>
+          </div>
+          <div class="view-toolbar-right">
+            <div class="muted-text" id="boardStats">共 0 个任务</div>
+            <button class="btn-primary small" id="newTaskBtn">+ 新建任务</button>
+          </div>
+        </div>
+        <div id="kanbanGrid" class="kanban-grid"></div>
+      </section>
+
+      <!-- VIEW 3.5: LITERATURE & MANUSCRIPT CITATIONS LIBRARY (QA-16) -->
+      <section class="view" id="view-lit">
+        <div class="view-toolbar">
+          <div class="seg-tabs" id="litSubTabs">
+            <button class="seg-tab active" data-ltab="manuscript" id="litTabManuscript">本稿引用与案例</button>
+            <button class="seg-tab" data-ltab="step1" id="litTabStep1">课题文献索引 (Step1)</button>
+          </div>
+          <div class="view-toolbar-right">
+            <select id="litVersionSelect" class="work-run-select" hidden title="切换综述稿版本"></select>
+            <input type="text" id="litSearch" class="lit-search" placeholder="搜引文 / 案例 / DOI / 主题…" />
+            <span class="muted-text" id="litStats">—</span>
+            <button class="btn-subtle" id="litScanBtn">扫描新下载</button>
+          </div>
+        </div>
+        <div class="view-toolbar" id="litStep1FilterBar" hidden style="padding-top:6px;padding-bottom:6px;">
+          <div class="filter-group" id="litFilters">
+            <button class="filter-chip active" data-lf="all">全部</button>
+            <button class="filter-chip" data-lf="pdf">有本地 PDF</button>
+            <button class="filter-chip" data-lf="missing">待补全文</button>
+            <button class="filter-chip" data-lf="p0">高优先</button>
+          </div>
+        </div>
+        <div class="lit-scroll" id="litBody">
+          <div class="empty-state">加载文献与本稿引用…</div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: PROJECT MEMORY & SHARED CRITICAL PLAYBOOK -->
+      <section class="view" id="view-memory">
+        <div class="view-toolbar mem-subnav-bar">
+          <div class="seg-tabs">
+            <button class="seg-tab active" data-mtab="docs" id="memTabDocs">项目记忆（当前群隔离）</button>
+            <button class="seg-tab" data-mtab="playbook" id="memTabPlaybook">
+              共享方法论（跨项目精炼）
+              <span class="seg-badge" id="pbPendingCountBadge" hidden>0</span>
+            </button>
+          </div>
+          <div class="muted-text" id="memSubnavHint">具体群聊、工作记录与会话严格按群隔离</div>
+        </div>
+
+        <div class="memory-layout" id="memDocsPane">
+          <div class="memory-list">
+            <div class="mem-section-title">共享记忆文档（当前群共用）</div>
+            <div id="memoryDocTabs"></div>
+            <div class="mem-section-title" style="margin-top:16px;">当前文件锁</div>
+            <div id="memoryLocks" class="mem-locks"></div>
+          </div>
+          <div class="splitter v-split" id="splitMemory" title="拖动调节文档栏宽度，双击还原"></div>
+          <div class="memory-editor-wrap">
+            <div class="memory-editor-head">
+              <div>
+                <strong id="memDocTitle">请选择左侧文档</strong>
+                <span class="muted-text" id="memDocPath" style="margin-left:8px;"></span>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button class="btn-subtle" id="memPreviewToggle">预览</button>
+                <button class="btn-primary small" id="memSaveBtn">保存文档</button>
+              </div>
+            </div>
+            <textarea id="memEditor" class="mem-editor"></textarea>
+            <div id="memPreview" class="mem-preview md-body" hidden></div>
+          </div>
+        </div>
+
+        <div class="playbook-pane" id="memPlaybookPane" hidden>
+          <div class="pb-toolbar">
+            <div class="filter-group" id="pbTrackFilters">
+              <button class="filter-chip active" data-pt="all">全部</button>
+              <button class="filter-chip" data-pt="research">科研方法</button>
+              <button class="filter-chip" data-pt="review">审核技巧</button>
+              <button class="filter-chip" data-pt="common">通用准则</button>
+              <button class="filter-chip" data-pt="pending" id="pbPendingFilterBtn">待审提议</button>
+            </div>
+            <div class="view-toolbar-right">
+              <input type="text" id="pbSearch" class="lit-search" placeholder="搜标题 / 边界 / 标签…" />
+              <label class="chk-pill"><input type="checkbox" id="pbShowArchiveChk" /> 含历史归档</label>
+              <button class="btn-subtle" id="pbStewardAuditBtn" title="让 Kairoden 管家私下用人话逐条对比待审方法论并提出合并精炼方案">✨ 管家帮审</button>
+              <button class="btn-primary small" id="pbAddBtn">+ 提炼经验</button>
+            </div>
+          </div>
+          <div class="pb-budget-row">
+            <span id="pbBudgetText">加载容量统计…</span>
+            <span class="muted-text">原则：精炼、抽象、附批判边界；日常只注入活跃条目，旧版自动移入档案，遇新证据须独立核验勿照搬。</span>
+          </div>
+          <div id="pbGrid" class="pb-grid"></div>
+          <div id="pbHistoryWrap" class="pb-history-wrap" hidden>
+            <div class="mem-section-title" style="margin-bottom:8px;">版本修订与归档历史（不注入日常上下文，仅按需回查）</div>
+            <div id="pbHistoryList" class="pb-history-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: MEMBERS & SETTINGS CENTER -->
+      <section class="view" id="view-settings">
+        <div class="settings-scroll">
+          <div class="settings-header-row">
+            <div>
+              <h2>团队成员与平台设置</h2>
+              <p class="muted-text">同一底层引擎（如 Antigravity）可创建任意多个自定义命名成员、搭配不同模型和权限；科研与审核角色分群运行。克隆只复制配置，模型或职责变更后自动开始新会话。</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn-subtle" id="cfgChangelogBtn">📜 版本与问题日志</button>
+              <button class="btn-subtle" id="cfgRefreshCliBtn">刷新 CLI 与模型</button>
+              <button class="btn-subtle" id="cfgPingAllBtn">测试全员连通</button>
+              <button class="btn-primary small" id="addMemberBtn">+ 新增成员</button>
+            </div>
+          </div>
+
+          <div id="memberCardsGrid" class="agent-cfg-grid"></div>
+
+          <div class="cfg-panel">
+            <div class="cfg-panel-head">
+              <div>
+                <h3>本机 Agent 引擎自动探测与自定义路径（跨平台通用）</h3>
+                <div class="muted-text" style="font-size:11.6px;">自动扫描本机已安装的 CLI 与浏览器；若安装在非标准位置可手动填入路径覆盖（或通过环境变量 <code>KAIRODEN_BIN_*</code> 指定）。</div>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button class="btn-subtle" id="engReprobeBtn">↻ 重新扫描本机</button>
+                <button class="btn-primary small" id="engSavePathsBtn">保存路径并重测</button>
+              </div>
+            </div>
+            <div id="engineProbeGrid" class="eng-probe-grid"></div>
+          </div>
+
+          <div class="cfg-panel">
+            <div class="cfg-panel-head">
+              <h3>全局协作安全与日志策略</h3>
+              <button class="btn-primary small" id="saveGlobalCfgBtn">保存全局策略</button>
+            </div>
+            <div id="globalCfgGrid" class="cfg-form-grid"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <div class="splitter v-split" id="splitInsp" title="拖动调节右侧栏宽度（阅读 PDF/浏览器时可拉宽），双击还原"></div>
+
+    <!-- Right Collapsible Inspector -->
+    <aside class="inspector" id="inspector">
+      <div class="insp-head-wrap">
+        <div class="insp-tabs insp-tabs-4">
+          <button class="insp-tab active" data-insp="queue">运行与锁</button>
+          <button class="insp-tab" data-insp="file">文件预览</button>
+          <button class="insp-tab" data-insp="browser">浏览器</button>
+          <button class="insp-tab st-tab" data-insp="steward" id="inspStewardTab" title="Kairoden 管家 · 私密解惑与记忆治理（快捷键 Alt+G）">✨ 管家<span class="st-tab-badge" id="stewardTabBadge" hidden>0</span></button>
+        </div>
+        <button class="insp-widen-btn" id="inspWidenBtn" title="一键加宽/还原右侧栏（看 PDF、浏览器或管家更舒服）">↔</button>
+      </div>
+      <div class="insp-body" id="insp-queue">
+        <div class="insp-sec">
+          <div class="insp-sec-head">
+            <span>最近任务（最多 8 条）</span>
+            <button class="link-btn" id="openAllActivityBtn">全部 →</button>
+          </div>
+          <div id="inspJobList" class="insp-list"></div>
+        </div>
+        <div class="insp-sec">
+          <div class="insp-sec-head">
+            <span>文件锁</span>
+            <span class="muted-text" id="inspLockCount">0</span>
+          </div>
+          <div id="inspLockList" class="muted-text">当前无活动文件锁。</div>
+        </div>
+        <div class="insp-sec">
+          <div class="insp-sec-head">
+            <span>共享工作记录</span>
+            <button class="link-btn" id="openWorklogBtn">查看全文 →</button>
+          </div>
+          <div id="inspWorklogList" class="insp-decisions"></div>
+        </div>
+        <div class="insp-sec">
+          <div class="insp-sec-head"><span>最近决策</span></div>
+          <div id="inspDecisionList" class="insp-decisions"></div>
+        </div>
+      </div>
+      <div class="insp-body" id="insp-file" hidden>
+        <div class="file-preview-head">
+          <div id="filePreviewPath" class="file-preview-path">点击群聊里的文件路径即可预览</div>
+          <div style="display:flex;gap:4px;">
+            <a id="filePreviewDownload" class="btn-subtle" download hidden>下载</a>
+            <a id="filePreviewOpenExt" class="btn-subtle" target="_blank" rel="noopener" hidden>新窗口</a>
+            <button class="btn-subtle" id="filePreviewRefresh" hidden>刷新</button>
+          </div>
+        </div>
+        <div id="filePreviewBody" class="file-preview-body md-body">
+          <div class="empty-state">暂未打开文件。群聊中的 Markdown、PDF、CSV、图片及源码包均可直接预览或下载。</div>
+        </div>
+      </div>
+      <div class="insp-body" id="insp-browser" hidden>
+        <div class="insp-sec">
+          <div class="insp-sec-head">
+            <span id="brStatusLabel"><span class="dot dim"></span> 研究浏览器未启动</span>
+            <div style="display:flex;gap:4px;">
+              <button class="mini-btn accent" id="brLaunchBtn">打开</button>
+              <button class="mini-btn" id="brRefreshBtn">刷新</button>
+              <button class="mini-btn danger" id="brCloseBtn">关</button>
+            </div>
+          </div>
+          <div class="br-url-row">
+            <input type="text" id="brUrlInput" placeholder="输入网址（如 ieeexplore.ieee.org）" />
+            <button class="mini-btn accent" id="brGoBtn">前往</button>
+          </div>
+          <div id="brAlert" class="br-alert" hidden></div>
+          <div class="br-shot-wrap" id="brShotWrap">
+            <div class="empty-state" style="padding:18px 8px;">独立干净 Chrome/Edge 配置：完成一次所在机构图书馆 / CARSI 登录，各成员即可共用登录态并按群组与角色分配独立标签页。</div>
+          </div>
+          <div class="muted-text" id="brDlDir" style="font-size:10.6px;word-break:break-all;"></div>
+          <div id="brTabsList" class="br-tabs-list"></div>
+        </div>
+        <div class="insp-sec">
+          <div class="insp-sec-head">
+            <span>人工接管回查记录</span>
+          </div>
+          <div id="brHandoffList" class="insp-list"></div>
+        </div>
+        <div class="insp-sec">
+          <div class="insp-sec-head">
+            <span>自动归档下载</span>
+            <button class="link-btn" id="brScanDlBtn">重新扫描</button>
+          </div>
+          <div id="brDlList" class="insp-list"></div>
+        </div>
+      </div>
+      <!-- v8.0 Embedded AI Steward Drawer (PI-Private, Zero Group Disturbance) -->
+      <div class="insp-body st-pane" id="insp-steward" hidden>
+        <div class="st-top-bar">
+          <div class="st-status-row">
+            <span class="st-engine-pill" id="stEnginePill" title="当前管家底层引擎（双模式自动切换，记忆由平台自持绝不重置）">● 检测引擎中…</span>
+            <button type="button" class="st-mem-pill" id="stMemPill" title="点击查看管家三层持久化记忆与滚动压缩">记忆 —</button>
+          </div>
+          <div class="st-tool-row">
+            <button type="button" class="mini-btn" id="stAuditBtn" title="一键全面巡检遗漏与异常">巡检</button>
+            <button type="button" class="mini-btn" id="stBriefBtn" title="5 行浓缩当前项目与审稿进展">简报</button>
+            <button type="button" class="mini-btn" id="stMemBtn" title="管理管家三层长期记忆与手动压缩">记忆</button>
+            <button type="button" class="mini-btn" id="stCfgBtn" title="双模式 API / 本机 DSH 与压缩策略设置">设置</button>
+          </div>
+        </div>
+        <div id="stDisabledBanner" class="st-disabled-box" hidden>
+          <div>Kairoden 管家当前已关闭（零后台占用）。</div>
+          <button type="button" class="btn-primary small" id="stEnableQuickBtn">立即开启</button>
+        </div>
+        <div id="stAuditStrip" class="st-audit-strip" hidden></div>
+        <div id="stQuickChips" class="st-quick-chips"></div>
+        <div id="stStream" class="st-stream"></div>
+        <div id="stThinking" class="st-thinking" hidden>
+          <span class="dot busy"></span>
+          <span id="stThinkingText">管家正在阅读上下文并整理人话建议…</span>
+        </div>
+        <div class="st-composer">
+          <div class="st-privacy-hint">🔒 仅你与管家私密可见，绝不发进群聊 · Alt+G 呼出</div>
+          <div class="st-input-row">
+            <textarea id="stInput" rows="2" placeholder="随口问管家：如“帮我用人话解释 #7”或“帮我草拟一段发给 Codex 的要求”…"></textarea>
+            <button type="button" class="btn-primary small" id="stSendBtn">发送</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Member Create / Edit / Clone Modal -->
+  <div class="modal-bg" id="memberModal">
+    <div class="modal modal-wide">
+      <div class="modal-head">
+        <strong id="memberModalTitle">新增团队成员</strong>
+        <button class="btn-subtle" data-close="memberModal">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-2">
+          <label class="field"><span>显示名称（可自由命名）</span><input type="text" id="mmName" placeholder="如 AG-Neon / 综述二号" /></label>
+          <label class="field"><span>成员 ID（用于 @id，新建自动生成）</span><input type="text" id="mmId" placeholder="如 ag-neon" /></label>
+        </div>
+        <div class="form-3">
+          <label class="field"><span>底层引擎</span>
+            <select id="mmEngine">
+              <option value="antigravity">Antigravity (agy)</option>
+              <option value="codex">Codex (OpenAI)</option>
+              <option value="dsh">DeepSeek Harness (dsh)</option>
+              <option value="codex_go">Codex · OpenCode Go</option>
+              <option value="opencode">OpenCode (opencode)</option>
+              <option value="claude">Claude Code (claude)</option>
+              <option value="zcode">ZCode (zcode.cjs / zcode)</option>
+            </select>
+          </label>
+          <label class="field"><span>头像文字 (≤4字)</span><input type="text" id="mmAvatarText" maxlength="4" placeholder="AN" /></label>
+          <label class="field"><span>头像颜色</span>
+            <div class="color-row">
+              <input type="color" id="mmAvatarColor" value="#8b5cf6" />
+              <div class="swatch-row" id="mmSwatches"></div>
+            </div>
+          </label>
+        </div>
+        <div class="form-2">
+          <label class="field"><span>所属群组</span><select id="mmRoom"><option value="research">科研群</option><option value="review">独立审核群</option></select></label>
+          <label class="field"><span>快速填写职责</span><select id="mmTemplate"><option value="">保留自定义职责</option></select></label>
+        </div>
+        <div class="muted-text" id="modelHint"></div>
+        <label class="field"><span>分工定位标签</span><input type="text" id="mmRoleTag" placeholder="如 深度推理 / 查新 / 核查" /></label>
+        <label class="field"><span>角色职责边界（每次唤醒自动注入，防分工越界）</span><textarea id="mmRoleDuty" rows="2" placeholder="如：负责三库检索、下载去重和证据核查；不改综述主稿 main.tex。"></textarea></label>
+        <div class="form-2" id="mmProviderRow" hidden>
+          <label class="field"><span>ZCode 供应商</span><select id="mmProvider"></select></label>
+          <div class="muted-text" style="align-self:end;padding-bottom:8px;">仅临时排序，绝不改写原密钥配置。</div>
+        </div>
+        <div class="form-2">
+          <label class="field"><span>模型选择</span><select id="mmModel"></select></label>
+          <label class="field"><span id="mmEffortLabel">思考强度</span><select id="mmEffort"></select></label>
+        </div>
+        <div class="form-2">
+          <label class="field"><span>权限模式（默认全开）</span><select id="mmMode"></select></label>
+          <label class="field"><span>单次超时 / 秒（0=全局）</span><input type="number" id="mmTimeout" min="0" max="7200" value="0" /></label>
+        </div>
+        <div class="check-row">
+          <label class="field field-check" id="mmSkipPermWrap"><input type="checkbox" id="mmSkipPerm" checked /><span>后台自动跳过权限确认（Turbo 全自动）</span></label>
+          <label class="field field-check"><input type="checkbox" id="mmFresh" /><span>每次唤醒都开新会话</span></label>
+          <label class="field field-check"><input type="checkbox" id="mmEnabled" checked /><span>启用该成员</span></label>
+        </div>
+        <label class="field"><span>沟通风格预设</span><select id="mmPersonaPreset"></select></label>
+        <label class="field"><span>自定义角色提示词 / 补充偏好（可选）</span><textarea id="mmPersonaCustom" rows="2" placeholder="例如：专门负责公式交叉验算，用短句先说结论。"></textarea></label>
+        <div class="modal-foot">
+          <button class="btn-subtle" data-close="memberModal">取消</button>
+          <button class="btn-primary small" id="saveMemberBtn">保存成员</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Project Modal -->
+  <div class="modal-bg" id="projectModal">
+    <div class="modal">
+      <div class="modal-head">
+        <strong>新建协作项目</strong>
+        <button class="btn-subtle" data-close="projectModal">关闭</button>
+      </div>
+      <div class="modal-body">
+        <label class="field"><span>项目名称</span><input type="text" id="npName" placeholder="如：科研课题 A / 仿真实验项目" /></label>
+        <label class="field"><span>本地项目文件夹路径</span><input type="text" id="npRoot" placeholder="如：D:\Projects\my-research 或 ~/projects/my-research" /></label>
+        <label class="field"><span>只读归档子目录（每行一个，可选）</span><textarea id="npReadonly" rows="2" placeholder="留空表示无额外只读目录"></textarea></label>
+        <div class="modal-foot">
+          <button class="btn-subtle" data-close="projectModal">取消</button>
+          <button class="btn-primary small" id="createProjectBtn">创建并切换</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Review Create / Publish Modal (QA-01, QA-02, QA-04, QA-11) -->
+  <div class="modal-bg" id="reviewModal">
+    <div class="modal modal-wide">
+      <div class="modal-head"><strong id="reviewTitle">新建独立审核群</strong><button class="btn-subtle" data-close="reviewModal">关闭</button></div>
+      <div class="modal-body">
+        <div id="newReview">
+          <p class="muted-text">将在当前项目下新建独立审核轮次，自动冻结目标文件 SHA-256 指纹。选多名审稿员自动开启<b>背对背盲审隔离</b>（揭盲前互不可见消息、日志与历史检索）。默认<b>暂不唤醒</b>，入群提要求后再开工。</p>
+          <div class="form-2">
+            <label class="field"><span>关联交付任务</span><select id="reviewTask"></select></label>
+            <label class="field"><span>审核版本标签（如 R6 / R4-复审）</span><input type="text" id="reviewRoundLabel" placeholder="如 R6" /></label>
+          </div>
+          <div class="field">
+            <span>选择独立审稿员（选 ≥2 人自动启用背对背盲审与各自工作目录）</span>
+            <div id="reviewMembersList" class="rev-check-grid"></div>
+          </div>
+          <label class="field"><span>冻结待审文件清单（每行一个相对路径，自动记录大小与 SHA-256）</span><textarea id="reviewFrozenFiles" rows="3" placeholder="例如：SCI综述_暗室大区域均匀场_RS/R6_TEMC_13页/main.pdf"></textarea></label>
+          <label class="field"><span>审核方向与验收标准（可选，也可进群再发）</span><textarea id="reviewBrief" rows="4" placeholder="可先留空或写重点关注项，进群后再向审稿员补充详细要求。"></textarea></label>
+          <label class="field field-check"><input type="checkbox" id="reviewAutoWake" /><span>建群后立即唤醒所选审稿员（默认不勾选，建议先入群提要求）</span></label>
+        </div>
+        <div id="publishReview" hidden>
+          <p class="muted-text">仅允许勾选通过 <code>submit_review_report</code> 提交的<b>正式审稿报告</b>（归档回执与普通群聊已自动排除）。支持勾选多份报告合并回传并保留审稿分歧。</p>
+          <div id="reviewSubmissionsList" class="rev-sub-list"></div>
+          <pre id="reportPreview"></pre>
+          <div class="form-2">
+            <label class="field"><span>确认综合审核结论</span><select id="verdict"><option value="">请选择</option><option>需修改</option><option>证据不足</option><option>通过</option></select></label>
+            <label class="field" id="overrideReasonWrap" hidden><span>结论覆写理由（必填：当前选择比原报告更宽松）</span><input type="text" id="overrideReason" placeholder="说明为何覆盖原报告的修改建议…" /></label>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn-subtle" data-close="reviewModal">取消</button>
+          <button class="btn-primary small" id="submitReview">建群并进入（先提要求）</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shared Methodology Playbook Modal -->
+  <div class="modal-bg" id="playbookModal">
+    <div class="modal">
+      <div class="modal-head"><strong id="pbModalTitle">提炼共享方法论</strong><button class="btn-subtle" data-close="playbookModal">关闭</button></div>
+      <div class="modal-body">
+        <div class="form-2">
+          <label class="field"><span>适用赛道</span>
+            <select id="pbTrack">
+              <option value="research">科研方法（科研群注入）</option>
+              <option value="review">审核技巧（审核群注入）</option>
+              <option value="common">通用准则（全群注入）</option>
+            </select>
+          </label>
+          <label class="field"><span>标签（逗号分隔，可选）</span><input type="text" id="pbTags" placeholder="如 文献,仿真,核查" /></label>
+        </div>
+        <label class="field"><span>标题（简短有力）</span><input type="text" id="pbTitle" placeholder="如：引用指标必回核原文与单位" /></label>
+        <label class="field"><span>方法要点（抽象可迁移，勿写某项目具体数值或路径）</span><textarea id="pbRule" rows="3" placeholder="提炼成跨项目可复用的检查原则或操作方法…"></textarea></label>
+        <label class="field"><span>批判边界（何时不可照搬、遇什么情况必须重验）</span><textarea id="pbQuestion" rows="2" placeholder="明确适用前提与反例条件，避免形成僵化教条…"></textarea></label>
+        <label class="field" id="pbReasonWrap" hidden><span>修订说明（旧版将自动归档留存）</span><input type="text" id="pbReason" placeholder="例如：根据新课题实测反例收窄适用边界" /></label>
+        <div class="modal-foot">
+          <button class="btn-subtle" data-close="playbookModal">取消</button>
+          <button class="btn-primary small" id="pbSaveBtn">保存并启用</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="modal-bg" id="missionModal">
+    <div class="modal">
+      <div class="modal-head">
+        <strong>目标与分工</strong>
+        <button class="btn-subtle" data-close="missionModal">关闭</button>
+      </div>
+      <div class="modal-body">
+        <label class="field"><span>长期目标 · 仅 PI 可修改</span><textarea id="editAnchor" rows="3"></textarea></label>
+        <div class="muted-text">更改长期目标会取消本群排队任务并重置会话。调整阶段任务或版本标签将保留长期目标并自动记入变更历史。</div>
+        <div class="form-2">
+          <label class="field"><span>当前主责负责人 (Lead)</span><select id="editLeadSel"></select></label>
+          <label class="field"><span>当前交付版本标签（如 R6 / R7）</span><input type="text" id="editVersionLabel" placeholder="如 R6" /></label>
+        </div>
+        <label class="field">
+          <span>当前阶段任务与验收要求</span>
+          <textarea id="editMissionInput" rows="4"></textarea>
+        </label>
+        <label class="field field-check"><input type="checkbox" id="editBumpRound" /><span>同时开启新调度轮次（换版推荐，旧轮次排队单不会串台）</span></label>
+        <div class="modal-foot">
+          <button class="btn-subtle" data-close="missionModal">取消</button>
+          <button class="btn-primary small" id="saveMissionBtn">保存修正</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Task Modal -->
+  <div class="modal-bg" id="taskModal">
+    <div class="modal">
+      <div class="modal-head">
+        <strong>新建团队任务</strong>
+        <button class="btn-subtle" data-close="taskModal">关闭</button>
+      </div>
+      <div class="modal-body">
+        <label class="field"><span>任务标题</span><input type="text" id="ntTitle" placeholder="简明写清要完成什么" /></label>
+        <div class="form-2">
+          <label class="field"><span>负责人</span><select id="ntOwner"></select></label>
+          <label class="field"><span>优先级</span>
+            <select id="ntPrio"><option value="P0">P0（紧急）</option><option value="P1" selected>P1（常规）</option><option value="P2">P2（后续）</option></select>
+          </label>
+        </div>
+        <label class="field"><span>范围路径（可选）</span><input type="text" id="ntScope" placeholder="如 Step1_系统文献调研与综述撰写/" /></label>
+        <label class="field"><span>具体要求</span><textarea id="ntDesc" rows="3"></textarea></label>
+        <label class="field"><span>验收标准</span><textarea id="ntAcc" rows="2"></textarea></label>
+        <div class="modal-foot">
+          <button class="btn-subtle" data-close="taskModal">取消</button>
+          <button class="btn-primary small" id="createTaskSaveBtn">创建</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Version History & Issue Statistics Modal -->
+  <div class="modal-bg" id="changelogModal">
+    <div class="modal modal-wide changelog-modal">
+      <div class="modal-head">
+        <strong id="changelogTitle">Kairoden Lab · 版本更新与问题统计日志</strong>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button class="btn-subtle" id="changelogModeBtn">完整 Markdown</button>
+          <button class="btn-subtle" data-close="changelogModal">关闭</button>
+        </div>
+      </div>
+      <div class="modal-body" id="changelogBody">
+        <div class="empty-state">加载版本与问题统计…</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Steward 3-Tier Memory Manager Modal (v8.0) -->
+  <div class="modal-bg" id="stewardMemoryModal">
+    <div class="modal modal-wide">
+      <div class="modal-head">
+        <strong>🧠 Kairoden 管家 · 三层持久化记忆（切换模型绝不重置）</strong>
+        <button class="btn-subtle" data-close="stewardMemoryModal">关闭</button>
+      </div>
+      <div class="modal-body">
+        <div class="pb-budget-row">
+          <span id="stMemModalSummary">加载三层记忆统计…</span>
+          <button type="button" class="btn-primary small" id="stCompactNowBtn" title="将较早对话滚动压缩为高密度摘要，并自动提炼值得记住的长期偏好">立即滚动压缩</button>
+        </div>
+        <div class="mem-section-title" style="margin-top:12px;">Tier 2 · 滚动压缩摘要历史（原始对话完整留存）</div>
+        <div id="stCompactionsList" class="st-mem-list"></div>
+        <div class="mem-section-title" style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;">
+          <span>Tier 3 · 结构化长期记忆库（按需召回·带适用边界）</span>
+          <label class="chk-pill"><input type="checkbox" id="stMemShowArcChk" /> 含已归档</label>
+        </div>
+        <div id="stMemoriesList" class="st-mem-list"></div>
+        <details class="st-add-mem-details">
+          <summary>+ 手动添加一条管家长期记忆（如你的审批偏好 / 课题关键前提）</summary>
+          <div class="form-2" style="margin-top:8px;">
+            <label class="field"><span>作用范围</span>
+              <select id="stMemScope">
+                <option value="global">全院通用（跨所有课题生效）</option>
+                <option value="project">仅当前课题（隔离不串味）</option>
+              </select>
+            </label>
+            <label class="field"><span>记忆分类</span>
+              <select id="stMemCat">
+                <option value="pi_pref">PI 偏好与表达习惯</option>
+                <option value="curation">方法论治理原则</option>
+                <option value="project_fact">课题关键脉络</option>
+                <option value="ops_rule">软件运维经验</option>
+              </select>
+            </label>
+          </div>
+          <label class="field" style="margin-top:6px;"><span>简短标题</span><input type="text" id="stMemTitle" placeholder="如：审批方法论优先合并同类项而非越积越多" /></label>
+          <label class="field" style="margin-top:6px;"><span>记忆要点</span><textarea id="stMemContent" rows="2" placeholder="希望管家长期记住的偏好、规则或背景…"></textarea></label>
+          <label class="field" style="margin-top:6px;"><span>适用边界（可选）</span><input type="text" id="stMemBoundary" placeholder="什么情况下不要照搬这条记忆" /></label>
+          <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+            <button type="button" class="btn-primary small" id="stMemAddBtn">存入长期记忆</button>
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- Steward Dual-Mode Engine & Safety Settings Modal (v8.0) -->
+  <div class="modal-bg" id="stewardSettingsModal">
+    <div class="modal">
+      <div class="modal-head">
+        <strong>✨ Kairoden 管家 · 双模式引擎与安全设置</strong>
+        <button class="btn-subtle" data-close="stewardSettingsModal">关闭</button>
+      </div>
+      <div class="modal-body">
+        <label class="field field-check"><input type="checkbox" id="stCfgEnabled" checked /><span>启用 Kairoden 管家（关闭后零后台占用，平台 100% 退回纯净模式）</span></label>
+        <label class="field" style="margin-top:8px;"><span>驱动模式（任何切换均保持同一份本地三层记忆，绝不重置）</span>
+          <select id="stCfgMode">
+            <option value="auto">双模式自动（推荐：优先直连 API，未填 Key 或断连自动无缝切本机 DSH）</option>
+            <option value="api">仅直连 API（DeepSeek / OpenAI 兼容接口）</option>
+            <option value="dsh">仅本机 DeepSeek Harness（免额外 Key，只读沙箱）</option>
+          </select>
+        </label>
+        <div class="form-2" style="margin-top:8px;">
+          <label class="field"><span>直连 API Base URL</span><input type="text" id="stCfgApiBase" placeholder="https://api.deepseek.com/v1" /></label>
+          <label class="field"><span>直连模型名</span><input type="text" id="stCfgApiModel" placeholder="deepseek-chat" /></label>
+        </div>
+        <div style="margin-top:8px;">
+          <label class="field"><span>直连 API Key（安全存本地独立文件，永不回传明文；留空保持不变）</span>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input type="password" id="stCfgApiKey" placeholder="输入新 sk-... 密钥（可选）" style="flex:1;" autocomplete="off" />
+              <button type="button" class="btn-subtle" id="stCfgClearKeyBtn">清空 Key</button>
+            </div>
+          </label>
+          <div class="muted-text" id="stCfgKeyHint" style="margin-top:3px;"></div>
+        </div>
+        <div style="margin-top:8px;">
+          <label class="field"><span>本机 DSH 备用模型</span><select id="stCfgDshModel"></select></label>
+          <div class="muted-text" id="stCfgDshHint" style="margin-top:3px;"></div>
+        </div>
+        <div class="form-2" style="margin-top:8px;">
+          <label class="field"><span>自动滚动压缩阈值（轮数）</span><input type="number" id="stCfgCompactTh" min="6" max="40" value="14" /></label>
+          <label class="field"><span>压缩后保留最近原话（轮数）</span><input type="number" id="stCfgKeepRecent" min="3" max="16" value="6" /></label>
+        </div>
+        <label class="field field-check" style="margin-top:8px;"><input type="checkbox" id="stCfgQuietAudit" checked /><span>开启静默巡检徽标（纯本地零开销检测遗漏与待审项，不弹窗打扰）</span></label>
+        <div class="muted-text" id="stCfgTestResult" style="margin-top:8px;"></div>
+        <div class="modal-foot">
+          <button type="button" class="btn-subtle" id="stCfgTestBtn">测试连通性</button>
+          <button type="button" class="btn-subtle" data-close="stewardSettingsModal">取消</button>
+          <button type="button" class="btn-primary small" id="stCfgSaveBtn">保存设置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shutdown Overlay -->
+  <div class="closed-overlay" id="closedOverlay">
+    <h2>Kairoden Lab 已安全关闭</h2>
+    <p>后台服务和调度器已停止，所有项目记录、群聊消息、自定义成员、配置与会话上下文均保存在本地磁盘。下次运行本地启动脚本（<code>start.bat</code> / <code>start.sh</code> 或桌面快捷方式）即可恢复。</p>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="/static/markdown.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

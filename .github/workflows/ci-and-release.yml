@@ -1,0 +1,54 @@
+name: CI & Auto Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Regression Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Python Syntax & Unit Tests
+        run: |
+          python -m py_compile core.py dispatcher.py server.py mcp_server.py browser_bridge.py local_engines.py stream_parser.py steward.py updater.py
+          python -m unittest -v test_platform
+      - name: Frontend JS Syntax Check
+        run: |
+          node --check web/app.js
+          node --check web/markdown.js
+
+  release:
+    name: Package Clean Zip Release
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build clean archive
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          git archive --format=zip --prefix="kairoden-lab-${TAG}/" -o "kairoden-lab-${TAG}.zip" HEAD
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Kairoden Lab ${{ github.ref_name }}
+          body_path: RELEASE_NOTES.md
+          files: kairoden-lab-*.zip
+          generate_release_notes: true

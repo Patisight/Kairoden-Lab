@@ -1,0 +1,697 @@
+"""Offline regression tests. All database and workspace writes go to a temporary directory."""
+import json
+import os
+from pathlib import Path
+import queue
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import core
+import dispatcher as d
+import local_engines as engines
+import mcp_server as mcp
+
+
+class PlatformTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        for obj, key, val in ((core,"DATA_DIR",self.root),(core,"LOG_DIR",self.root/"logs"),
+                              (d,"LOG_DIR",self.root/"logs"),(core,"DB_PATH",self.root/"db.sqlite")):
+            p = patch.object(obj,key,val)
+            p.start()
+            self.addCleanup(p.stop)
+        with patch.object(d.AutoDispatcher,"refresh_probe"):
+            self.dispatch = d.AutoDispatcher()
+        self.dispatch._ensure_worker_locked = lambda mid: queue.Queue()
+        (self.root/"paper").mkdir()
+        self.pid = core.create_project("测试", str(self.root/"paper"),"paper")["id"]
+        core.edit_project_mission(self.pid, "当前阶段", "codex", "固定目标")
+        self.conn = core.get_conn()
+        self.addCleanup(self.conn.close)
+
+    def new_review(self):
+        return core.create_review(self.pid,"","仅核对数据和边界","reviewer")
+
+    def test_review_context_and_return(self):
+        core.post_message(self.pid,"user","all","作者","不应导入的讨论")
+        core.add_worklog(self.pid,"codex",summary="作者推断")
+        r = self.new_review()
+        msg = core.post_message(r["id"],"user","all","审核","只读委托材料")
+        self.dispatch._poll_new_messages()
+        jobs = self.conn.execute("SELECT * FROM dispatch_jobs WHERE project_id=?", (r["id"],)).fetchall()
+        self.assertEqual([x["member_id"] for x in jobs], ["reviewer"])
+        prompt=jobs[0]["prompt"]
+        for term in ["固定目标","仅核对数据和边界","独立审核"]:
+            self.assertIn(term,prompt)
+        for term in ["作者推断","不应导入的讨论","@codex"]:
+            self.assertNotIn(term,prompt)
+        self.assertEqual(core.read_group_chat(r["id"])["messages"][0]["id"],msg["message_id"])
+        # QA-01: Plain note / archive receipt MUST NOT be publishable as review verdict!
+        receipt=core.post_message(r["id"],"reviewer","user","归档说明","文件已归档落盘")
+        with self.assertRaises(ValueError):
+            core.publish_review(r["id"],receipt["message_id"],"通过")
+        # Formal structured submission works and requires override_reason if loosened to 通过!
+        sub=core.submit_review_report(
+            r["id"],"reviewer","需修改","证据 A：第3页表II单位不一致",
+            checked_scope="全文8页与表II", unchecked_items="附录原始数据未重跑",
+            depth_tags=["读了全文","复算过"],
+        )
+        with self.assertRaises(ValueError):
+            core.publish_review(r["id"],verdict="通过",submission_ids=[sub["submission_id"]])
+        core.publish_review(r["id"],verdict="需修改",submission_ids=[sub["submission_id"]])
+        with self.assertRaises(ValueError):
+            core.publish_review(r["id"],verdict="通过",submission_ids=[sub["submission_id"]])
+        self.assertIn("证据 A",core.read_group_chat(self.pid)["messages"][-1]["body"])
+        self.assertFalse(core.read_group_chat(self.new_review()["id"])["messages"])
+
+    def test_room_boundaries(self):
+        r=self.new_review()
+        with self.assertRaises(ValueError):
+            core.get_project("missing")
+        with self.assertRaises(ValueError):
+            core.post_message(self.pid,"user","reviewer","wrong","wrong")
+        with self.assertRaises(ValueError):
+            core.delegate_plan(self.pid,"codex","stage",[dict(owner="reviewer",title="wrong")])
+        with self.assertRaises(ValueError):
+            core.post_message(r["id"],"user","all","q","q",reply_to_id=321)
+        with patch.dict(os.environ,STARHEAVEN_PROJECT=r["id"],STARHEAVEN_MEMBER="reviewer"):
+            with self.assertRaises(ValueError):
+                mcp._call_tool("read_group_chat",{"project_id":self.pid})
+            self.assertEqual(len(mcp._call_tool("list_members",{})["members"]),1)
+
+    def test_anchor_and_handoffs(self):
+        core.delegate_plan(self.pid,"codex","阶段变化",[dict(owner="codex",title="分析")])
+        self.assertEqual(core.get_project(self.pid)["anchor_goal"],"固定目标")
+        self.dispatch.compact_and_reset_session(self.pid,"codex")
+        self.assertTrue(core.goal_context(self.pid,"codex")["handoff"])
+        self.assertFalse(core.goal_context(self.pid,"zcode")["handoff"])
+        core.upsert_member({**core.get_member("codex"),"role_duty":"新职责"})
+        self.assertFalse(core.goal_context(self.pid,"codex")["handoff"])
+
+    def test_queue_and_reply(self):
+        a,b = [core.post_message(self.pid,"user","codex",x,x)["message_id"] for x in ("任务一","任务二")]
+        self.dispatch._poll_new_messages()
+        core.post_message(self.pid,"codex","user","回复","仅答复第二条",reply_to_id=b)
+        jobs=list(self.conn.execute("SELECT * FROM dispatch_jobs ORDER BY id"))
+        self.assertEqual(len(jobs),2)
+        with patch.object(d.AutoDispatcher,"refresh_probe"):
+            d.AutoDispatcher()
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM dispatch_jobs WHERE status='queued'").fetchone()[0],2)
+        self.assertTrue(core.claim_queued_job_atomic(jobs[0]["id"],"codex")["claimed"])
+        self.assertEqual(core.claim_queued_job_atomic(jobs[1]["id"],"codex")["reason"],"member_busy")
+        self.conn.execute("UPDATE dispatch_jobs SET status='succeeded' WHERE id=?", (jobs[0]["id"],))
+        self.assertEqual(core.claim_queued_job_atomic(jobs[1]["id"],"codex")["reason"],"stale_skipped")
+
+    def test_longest_mention(self):
+        core.upsert_member(dict(id="antigravity-234",name="审核二号",room="review",engine="antigravity"))
+        self.assertEqual(core.extract_inline_mentions("@antigravity-234 请核对"),["antigravity-234"])
+        self.assertEqual(core.extract_inline_mentions("@Codex Go"),["codex_go"])
+
+    def test_new_engines_offline_execution(self):
+        for engine in ("codex_go","dsh"):
+            m=core.upsert_member({**core.get_member(engine),"enabled":True})
+            project=core.get_project(self.pid)
+            seen=[]
+            def fake(cmd,root,env,*args,stdin_text):
+                seen.append(cmd)
+                self.assertEqual(env["KAIRODEN_PROJECT"],self.pid)
+                self.assertEqual(env["STARHEAVEN_PROJECT"],self.pid)
+                self.assertEqual(env["KAIRODEN_MEMBER"],engine)
+                self.assertEqual(env["STARHEAVEN_MEMBER"],engine)
+                self.assertIn("固定目标",stdin_text)
+                self.assertNotIn("--effort",cmd)
+                self.assertEqual(cmd[-1],"-")
+                out="报告" if engine=="dsh" else json.dumps({"type":"item.completed","item":{"type":"agent_message","text":"报告"}})
+                return 0,out,"",False,False
+            probe={"available":True,"path":"dummy"}
+            value=("m","high",["-c",'model_provider="opencode-go"'] if engine=="codex_go" else "test")
+            with patch.object(d,"discover_codex",return_value=probe), patch.object(engines,"dsh_probe",return_value=probe), patch.object(engines,"resolve",return_value=value),patch.object(self.dispatch,"_run_subprocess",side_effect=fake):
+                jid=self.dispatch.manual_wake(self.pid,engine)["job_id"]
+                self.dispatch._execute_job(engine,jid)
+            self.assertEqual(len(seen),1)
+            self.assertEqual(self.conn.execute("SELECT status FROM dispatch_jobs WHERE id=?",(jid,)).fetchone()[0],"succeeded")
+            self.assertEqual(core.read_group_chat(self.pid)["messages"][-1]["body"],"报告")
+            self.assertFalse(self.conn.execute("SELECT * FROM member_sessions WHERE member_id=?",(engine,)).fetchall())
+
+    def test_anchor_change_cancels_only_its_queue(self):
+        r=self.new_review()
+        lead=self.dispatch.manual_wake(self.pid,"codex")["job_id"]
+        reviewer=self.dispatch.manual_wake(r["id"],"reviewer")["job_id"]
+        core.edit_project_mission(self.pid,"新阶段","codex","新目标")
+        jobs=dict(self.conn.execute("select id,status from dispatch_jobs"))
+        self.assertEqual(jobs[lead],"cancelled")
+        self.assertEqual(jobs[reviewer],"queued")
+        self.assertEqual(core.get_project(r["id"])["anchor_goal"],"固定目标")
+
+    def test_confirm_once(self):
+        q=core.ask_pi(self.pid,"codex","请验证",kind="captcha")["message_id"]
+        core.resolve_question(self.pid,q,"好了")
+        self.assertTrue(core.resolve_question(self.pid,q,"好了")["already_resolved"])
+        self.assertEqual(self.conn.execute("SELECT count(*) FROM messages WHERE reply_to_id=?",(q,)).fetchone()[0],1)
+
+    def test_tab_and_captcha(self):
+        core.set_member_tab("a","tab")
+        with self.assertRaises(ValueError):
+            core.set_member_tab("b","tab")
+        with patch.object(mcp.bb,"snapshot",return_value={"human_kind":"captcha","url":"example"}),patch.object(mcp.bb,"click") as click:
+            result=mcp._call_tool("browser_click",dict(project_id=self.pid,member_id="codex",target=1))
+            self.assertTrue(result["needs_human"])
+            click.assert_not_called()
+
+    def test_go_config_reload_and_removed_model(self):
+        (self.root/"config.toml").write_text('model="first"\n[model_providers.opencode-go]\nwire_api="responses"\n',encoding="utf8")
+        p=self.root/"opencode-go-catalog.json"
+        with patch.dict(os.environ,CODEX_HOME=str(self.root)):
+            p.write_text('{"models":[{"slug":"first"}]}',encoding="utf8")
+            self.assertEqual(engines.resolve(dict(engine="codex_go"))[0],"first")
+            p.write_text('{"models":[{"slug":"second"}]}',encoding="utf8")
+            self.assertEqual(engines.catalog("codex_go")["models"][0]["id"],"second")
+            with self.assertRaises(ValueError):
+                engines.resolve(dict(engine="codex_go",model="first"))
+
+    def test_desktop_config(self):
+        profile=self.root/"profiles/desktop"
+        profile.mkdir(parents=True)
+        config=profile/"cordis.patch.yml"
+        config.write_text(
+            "- id: llm-pi-ai\n  config:\n    providers:\n      sample:\n        apiKeyEnv: SAMPLE_KEY\n        models:\n          - id: model1\n            reasoningEfforts:\n              low: low\n              high: high\n          - id: model2\n- id: agent-default-model\n  config:\n    provider: sample\n    model: model1\n    reasoningEffort: high\n",
+            encoding="utf8",
+        )
+        (self.root/".credentials.yaml").write_text("refs:\n  SAMPLE_KEY: dummy_placeholder\n", encoding="utf8")
+        with patch.dict(os.environ, DSH_HOME=str(self.root)):
+            cat, _ = engines.dsh_desktop()
+            self.assertEqual(cat["warning"], "")
+            self.assertEqual(cat["models"][0]["efforts"], ["low", "high"])
+            model,effort,overlay=engines.resolve(dict(engine="dsh"))
+            self.assertEqual(model,"sample/model1")
+            self.assertIn('reasoningEffort: "high"',overlay)
+            self.assertIn("- id: credentials\n  disabled: false\n", overlay)
+            config.write_text(config.read_text(encoding="utf8").replace("model: model1","model: model2"), encoding="utf8")
+            self.assertEqual(engines.resolve(dict(engine="dsh"))[0],"sample/model2")
+            with self.assertRaises(ValueError):
+                engines.resolve(dict(engine="dsh", model="sample/model1", effort="ultra"))
+
+    def test_dsh_ndjson_parser(self):
+        import stream_parser as sp
+        evs, info = sp.parse_dsh_line('{"type":"session","sessionId":"session-abc123"}')
+        self.assertEqual(info["session_id"], "session-abc123")
+        self.assertTrue(evs)
+        evs, info = sp.parse_dsh_line('{"type":"text","text":"在线"}')
+        self.assertEqual(info["text"], "在线")
+        evs, info = sp.parse_dsh_line('{"type":"status","phase":"step_end","usage":{"inputTokens":100,"outputTokens":5,"totalTokens":105}}')
+        self.assertEqual(info["usage"]["total_tokens"], 105)
+        evs, info = sp.parse_dsh_line('{"type":"final","sessionId":"session-abc123","reason":{"kind":"completed"},"text":"在线"}')
+        self.assertEqual(info["final_text"], "在线")
+        evs, info = sp.parse_dsh_line('{"type":"final","reason":{"kind":"error","error":{"message":"boom"}}}')
+        self.assertEqual(info["error"], "boom")
+
+    def test_playbook_critical_memory_and_archive(self):
+        pb = core.list_playbook(include_archive=True)
+        self.assertGreaterEqual(pb["stats"]["active_total"], 5)
+        # Agent proposals must enter pending and MUST NOT pollute daily prompt
+        prop = mcp._call_tool("propose_method", {
+            "project_id": self.pid, "member_id": "codex", "track": "research",
+            "title": "测试候选规则", "rule": "可迁移方法抽象", "when_to_question": "边界条件变化时重验",
+        })
+        self.assertEqual(prop["item"]["status"], "pending")
+        self.assertNotIn("测试候选规则", core.playbook_prompt_block("research"))
+        # PI approves -> enters active prompt with critical-thinking framing
+        core.set_playbook_status(prop["item"]["id"], "active", "通过", "user")
+        block = core.playbook_prompt_block("research")
+        self.assertIn("测试候选规则", block)
+        self.assertIn("非教条", block)
+        self.assertIn("边界条件变化时重验", block)
+        self.assertNotIn("独立审核与作者自评物理隔离", block)  # review-only card excluded from research prompt
+        # Updating automatically archives previous version to playbook_history
+        upd = core.upsert_playbook_item({
+            "id": prop["item"]["id"], "track": "research", "title": "测试候选规则v2",
+            "rule": "修订后方法", "when_to_question": "反例条件", "reason": "发现反例",
+        }, actor="user")
+        self.assertEqual(upd["item"]["version"], 2)
+        hist = core.list_playbook(include_archive=True)["history"]
+        self.assertTrue(any(h["item_id"] == prop["item"]["id"] and h["version"] == 1 for h in hist))
+        # Archiving removes item from daily prompt
+        core.set_playbook_status(prop["item"]["id"], "archived", "淘汰", "user")
+        self.assertNotIn("测试候选规则v2", core.playbook_prompt_block("research"))
+
+    def test_search_past_projects_blocks_parent_in_review(self):
+        other = self.root / "other"
+        other.mkdir()
+        opid = core.create_project("其他课题", str(other), "other")["id"]
+        core.record_decision(self.pid, "codex", "母项目内部决策", "秘密关键词ALPHA", "")
+        core.record_decision(opid, "codex", "历史项目经验", "秘密关键词ALPHA 跨项目经验", "")
+        r = self.new_review()
+        with patch.dict(os.environ, STARHEAVEN_PROJECT=r["id"], STARHEAVEN_MEMBER="reviewer"):
+            res = mcp._call_tool("search_past_projects", {"query": "秘密关键词ALPHA"})
+        hit_pids = {h["project_id"] for h in res["hits"]}
+        self.assertIn(opid, hit_pids)
+        self.assertNotIn(self.pid, hit_pids)
+
+    def test_review_create_optional_empty_brief_no_auto_wake(self):
+        r = core.create_review(self.pid, "", "", "reviewer")
+        self.assertTrue(r["parent_id"] == self.pid)
+        self.dispatch._poll_new_messages()
+        jobs = self.conn.execute("SELECT * FROM dispatch_jobs WHERE project_id=?", (r["id"],)).fetchall()
+        self.assertEqual(len(jobs), 0)
+
+    def test_inject_only_intended_recipient(self):
+        job=self.dispatch.manual_wake(self.pid,"codex")["job_id"]
+        core.claim_queued_job_atomic(job,"codex")
+        for x in ("排队","插话"):
+            msg=core.post_message(self.pid,"user","codex",x,x)
+        self.conn.execute("UPDATE messages SET inject_targets=? WHERE id=?", ('["codex"]',msg["message_id"]))
+        self.assertEqual([x["body"] for x in core.pop_mid_run_pi_updates(self.pid,"codex",job)],["插话"])
+        self.assertFalse(core.pop_mid_run_pi_updates(self.pid,"codex",job))
+
+    def test_qa01_qa02_sealed_review_override_and_clarify(self):
+        r = self.new_review()
+        sub = core.submit_review_report(
+            r["id"], "reviewer", "需修改", "需要补充边界对照",
+            checked_scope="第1-8页", unchecked_items="无遗漏", depth_tags=["读了全文"],
+        )
+        # Override with explicit reason succeeds and records verdict history
+        core.publish_review(r["id"], verdict="通过", submission_ids=[sub["submission_id"]], override_reason="PI 确认该项留在下一轮")
+        # QA-02: Once sealed, new user messages in old review room DO NOT wake reviewers
+        core.post_message(r["id"], "user", "all", "新版本 R4", "请顺便看 R4")
+        self.dispatch._poll_new_messages()
+        jobs = self.conn.execute("SELECT * FROM dispatch_jobs WHERE project_id=?", (r["id"],)).fetchall()
+        self.assertEqual(len(jobs), 0)
+        # QA-01: Append clarification preserves history without deleting original
+        core.clarify_review_verdict(r["id"], "需修改", "历史回传与大修报告冲突，追加更正")
+        self.assertEqual(core.get_project(r["id"])["verdict"], "需修改")
+        hist = core.list_review_submissions(r["id"])["verdict_history"]
+        self.assertEqual([h["action"] for h in hist], ["clarify", "override"])
+
+    def test_qa03_task_gates_and_fingerprint_drift(self):
+        doc = self.root / "paper" / "draft.md"
+        doc.write_text("v1 content", encoding="utf8")
+        t_sub = core.upsert_task(self.pid, "专题核查", "antigravity", "todo", updated_by="codex")["task"]
+        t_main = core.upsert_task(self.pid, "整稿交付", "codex", "in_progress", required_checks=[t_sub["id"]], updated_by="codex")["task"]
+        # Non-owner / non-lead cannot mark done
+        with self.assertRaises(ValueError):
+            core.complete_task(self.pid, t_sub["id"], "zcode", "代标完成", "draft.md", target_status="done", notify="")
+        # Missing artifact rejected
+        with self.assertRaises(ValueError):
+            core.complete_task(self.pid, t_sub["id"], "antigravity", "完成", "nonexistent.pdf", target_status="done", notify="")
+        # Empty summary rejected for non-PI
+        with self.assertRaises(ValueError):
+            core.complete_task(self.pid, t_sub["id"], "antigravity", "", "draft.md", target_status="done", notify="")
+        # Required check incomplete blocks main task from marking done
+        with self.assertRaises(ValueError):
+            core.complete_task(self.pid, t_main["id"], "codex", "整稿完成", "draft.md", target_status="done", notify="")
+        # Complete sub-check properly -> main task can finish -> edit file -> drift detected!
+        core.complete_task(self.pid, t_sub["id"], "antigravity", "核查完毕", "draft.md", target_status="done", notify="")
+        core.complete_task(self.pid, t_main["id"], "codex", "整稿通过内部核查", "draft.md", target_status="done", notify="")
+        tasks_clean = {t["id"]: t for t in core.list_tasks(self.pid)}
+        self.assertFalse(tasks_clean[t_main["id"]]["artifact_drifted"])
+        doc.write_text("v2 modified content after done!", encoding="utf8")
+        tasks_after = {t["id"]: t for t in core.list_tasks(self.pid)}
+        self.assertTrue(tasks_after[t_main["id"]]["artifact_drifted"])
+
+    def test_qa04_qa06_blind_parallel_isolation_and_canary_wall(self):
+        core.upsert_member(dict(id="rev2", name="审稿二号", room="review", engine="codex"))
+        core.upsert_member(dict(id="rev3", name="审稿三号", room="review", engine="dsh"))
+        r = core.create_review(self.pid, "", "三盲审 R6", reviewers=["reviewer", "rev2", "rev3"], review_mode="blind_parallel", round_label="R6")
+        self.assertEqual(r["review_mode"], "blind_parallel")
+        self.assertTrue(core.is_blind_active(r))
+        # QA-06: Posting to all in blind_parallel dispatches ALL 3 reviewers in parallel!
+        core.post_message(r["id"], "user", "all", "开始盲审", "请三人独立审核")
+        self.dispatch._poll_new_messages()
+        dispatched = sorted(x["member_id"] for x in self.conn.execute("SELECT member_id FROM dispatch_jobs WHERE project_id=?", (r["id"],)).fetchall())
+        self.assertEqual(dispatched, ["rev2", "rev3", "reviewer"])
+        # Plant 3 distinct canary tokens in unpublished blind reports & worklogs
+        for rid, tok in (("reviewer", "CANARY_ONE_XYZ"), ("rev2", "CANARY_TWO_XYZ"), ("rev3", "CANARY_THREE_XYZ")):
+            core.submit_review_report(r["id"], rid, "需修改", f"独立意见含 {tok}", checked_scope="全文", unchecked_items="无遗漏", depth_tags=["读了全文"])
+            core.add_worklog(r["id"], rid, summary=f"个人日志 {tok}")
+        # Reviewer A cannot see Reviewer B/C in chat, worklog, or search_past_projects!
+        chat_r1 = json.dumps(core.read_group_chat(r["id"], viewer_id="reviewer"), ensure_ascii=False)
+        self.assertIn("CANARY_ONE_XYZ", chat_r1)
+        self.assertNotIn("CANARY_TWO_XYZ", chat_r1)
+        self.assertNotIn("CANARY_THREE_XYZ", chat_r1)
+        wl_r1 = json.dumps(core.list_worklog(r["id"], viewer_id="reviewer"), ensure_ascii=False)
+        self.assertIn("CANARY_ONE_XYZ", wl_r1)
+        self.assertNotIn("CANARY_TWO_XYZ", wl_r1)
+        # Neither parent research authors NOR another review group can retrieve unpublished blind worklogs!
+        with patch.dict(os.environ, STARHEAVEN_PROJECT=self.pid, STARHEAVEN_MEMBER="codex"):
+            leak_author = mcp._call_tool("search_past_projects", {"query": "CANARY_ONE_XYZ"})
+        self.assertEqual(leak_author["count"], 0)
+        r_other = core.create_review(self.pid, "", "另一审核", reviewers=["reviewer"])
+        with patch.dict(os.environ, STARHEAVEN_PROJECT=r_other["id"], STARHEAVEN_MEMBER="reviewer"):
+            leak_sib = mcp._call_tool("search_past_projects", {"query": "CANARY_TWO_XYZ"})
+        self.assertEqual(leak_sib["count"], 0)
+        # PI reveals & merges all 3 reports cleanly!
+        rev_sum = core.reveal_blind_review(r["id"])
+        self.assertTrue(rev_sum["blind_revealed"])
+        sub_ids = [s["id"] for s in rev_sum["submissions"]]
+        self.assertEqual(len(sub_ids), 3)
+        pub = core.publish_review(r["id"], verdict="需修改", submission_ids=sub_ids)
+        self.assertEqual(pub["published_count"], 3)
+
+    def test_qa07_qa08_qa12_recovery_fyi_and_pagination(self):
+        # QA-08: "不用再回复" auto-sets intent='fyi' and wakes NOBODY
+        m_fyi = core.post_message(self.pid, "user", "all", "收到", "好的知道了，不用再回复")
+        self.assertEqual(m_fyi["intent"], "fyi")
+        self.dispatch._poll_new_messages()
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM dispatch_jobs WHERE trigger_msg_id=?", (m_fyi["message_id"],)).fetchone()[0], 0)
+        # QA-07: Restart snapshots interrupted jobs into recovery_items instead of silently losing them
+        j1 = self.dispatch.manual_wake(self.pid, "codex")["job_id"]
+        self.dispatch._watcher_thread = None
+        with patch.object(self.dispatch, "_watch_loop"):
+            self.dispatch.start()
+        recovs = core.list_recovery_items(self.pid, status="pending")
+        self.assertTrue(any(x["job_id"] == j1 for x in recovs))
+        resumed = self.dispatch.resume_recovery_item(recovs[0]["id"])
+        self.assertGreater(resumed["job_id"], j1)
+        # QA-12: Pagination & historical search reach message #1 even with 160+ messages
+        first_id = core.post_message(self.pid, "user", "codex", "最早标记", "UNIQUE_FIRST_MARKER_88", intent="fyi", skip_sync=True)["message_id"]
+        for i in range(155):
+            core.post_message(self.pid, "user", "codex", f"m{i}", f"bulk {i}", intent="fyi", skip_sync=True)
+        latest_page = core.read_group_chat(self.pid, limit=50)
+        self.assertTrue(latest_page["has_more"])
+        self.assertGreater(latest_page["total_count"], 155)
+        older_page = core.read_group_chat(self.pid, limit=150, before_id=latest_page["oldest_id"])
+        self.assertTrue(any(m["id"] == first_id for m in older_page["messages"]))
+        hit = core.search_group_chat(self.pid, query=f"#{first_id}")
+        self.assertEqual([m["id"] for m in hit["messages"]], [first_id])
+        hit_kw = core.search_group_chat(self.pid, query="UNIQUE_FIRST_MARKER_88")
+        self.assertEqual([m["id"] for m in hit_kw["messages"]], [first_id])
+
+    def test_qa10_qa16_full_file_search_and_manuscript_citations(self):
+        import server as srv
+        r6 = self.root / "paper" / "SCI综述_测试" / "R6_TEMC_13页"
+        r6.mkdir(parents=True)
+        (r6 / "main.pdf").write_bytes(b"%PDF-1.4 dummy")
+        (r6 / "R6_LaTeX.zip").write_bytes(b"PK\x03\x04dummy")
+        (r6 / "references.csv").write_text("Citation,BibTeX key,DOI,WoS accession,Public cluster ID,Additional IEEE batch and row,DOI linkage\n[1],yao2022,10.1109/TEMC.2022.1,,,,exact\n", encoding="utf8")
+        (r6 / "evidence.csv").write_text("Citation,Key,Evidence,Band,Geometry and conditions,Polarization or probe,Observable,Source location,Restriction\n[1],yao2022,实验,1-6 GHz,空载,垂直,E-field,Fig.3,仅空载\n", encoding="utf8")
+        proj = core.get_project(self.pid)
+        files = srv._list_project_files(proj, "R6")
+        paths = [f["path"] for f in files]
+        self.assertTrue(any(p.endswith("R6_TEMC_13页/main.pdf") for p in paths))
+        self.assertTrue(any(p.endswith("R6_TEMC_13页/R6_LaTeX.zip") for p in paths))
+        deliv = srv._build_deliverables_summary(proj)
+        self.assertEqual(deliv["latest"]["version"], "R6")
+        self.assertEqual(deliv["latest"]["references_count"], 1)
+        self.assertEqual(deliv["latest"]["evidence_count"], 1)
+        ms = srv._load_manuscript_citations(proj)
+        self.assertEqual(len(ms["citations"]), 1)
+        self.assertEqual(ms["citations"][0]["case_count"], 1)
+
+    def test_v80_steward_3tier_memory_survives_engine_switch(self):
+        import steward as st
+        core.set_platform_config({"steward_compact_threshold": 6, "steward_keep_recent": 2})
+        captured_prompts = []
+        engines = iter([
+            "api:deepseek-chat",
+            "dsh:opencode-go/deepseek-v4.1-flash",
+            "dsh:opencode-go/deepseek-v4.1-flash",
+            "api:deepseek-reasoner",  # used by auto-compaction
+            "api:deepseek-reasoner",  # turn 4 after compaction & engine switch
+        ])
+
+        def fake_llm(messages, cfg):
+            captured_prompts.append(messages)
+            eng = next(engines, "api:deepseek-chat")
+            if "记忆压缩器" in messages[0]["content"]:
+                return json.dumps({
+                    "summary": "PI 明确偏好审批方法论时优先合并同类项并保持精炼，且讨论了 R6 审稿进度。",
+                    "key_facts": ["PI 偏好合并同类方法论", "当前关注 R6 整稿"],
+                    "durable_memories": [{
+                        "scope": "global",
+                        "category": "pi_pref",
+                        "title": "审批优先合并同类方法论",
+                        "content": "PI 希望方法论库保持精炼，遇到与现行规则重叠的新提议优先建议合并入旧条。",
+                        "boundary": "仅当新提议与旧规则核心边界明显不同时才单列",
+                    }],
+                }, ensure_ascii=False), eng
+            return f"收到，已按 {eng} 回答。", eng
+
+        prev_hook = st._TEST_LLM_FN
+        st._TEST_LLM_FN = fake_llm
+        try:
+            r1 = st.ask_steward(self.pid, "我偏好审批方法论时尽量合并重叠条款")
+            self.assertEqual(r1["engine_used"], "api:deepseek-chat")
+            r2 = st.ask_steward(self.pid, "顺便记住现在重点是 R6")
+            self.assertEqual(r2["engine_used"], "dsh:opencode-go/deepseek-v4.1-flash")
+            # Turn 2 MUST receive Turn 1 from api:deepseek-chat even though engine switched to DSH!
+            flat_t2 = "\n".join(m["content"] for m in captured_prompts[-1])
+            self.assertIn("偏好审批方法论时尽量合并重叠条款", flat_t2)
+            # Turn 3 hits threshold (6 turns) -> triggers rolling compaction & Tier-3 promotion!
+            r3 = st.ask_steward(self.pid, "帮我看看今天有什么进展")
+            self.assertTrue(r3["compacted"])
+            self.assertGreaterEqual(r3["memory_stats"]["compaction_count"], 1)
+            self.assertGreaterEqual(r3["memory_stats"]["active_memories"], 1)
+            # Turn 4 switches back to api:deepseek-reasoner -> MUST receive Tier-3 memory + Tier-2 compaction + Tier-1 recent turns!
+            r4 = st.ask_steward(self.pid, "再提醒我一下我的审批习惯")
+            self.assertEqual(r4["engine_used"], "api:deepseek-reasoner")
+            flat_t4 = "\n".join(m["content"] for m in captured_prompts[-1])
+            self.assertIn("审批优先合并同类方法论", flat_t4)
+            self.assertIn("早期对话滚动压缩摘要", flat_t4)
+            self.assertIn("帮我看看今天有什么进展", flat_t4)
+            # Raw historical messages are preserved (marked compacted_into_id > 0, never deleted)
+            all_msgs = core.list_steward_messages(self.pid, limit=50, only_uncompacted=False)
+            self.assertEqual(len(all_msgs), 8)
+            self.assertTrue(any(m["compacted_into_id"] > 0 for m in all_msgs))
+        finally:
+            st._TEST_LLM_FN = prev_hook
+
+    def test_v80_steward_playbook_merge_and_graded_approval(self):
+        import steward as st
+        pb_before = core.list_playbook(include_archive=False)["items"]
+        tgt = next(x for x in pb_before if x["status"] == "active")
+        src = core.upsert_playbook_item({
+            "track": tgt["track"],
+            "title": "按观测通道分层核对加载证据",
+            "rule": "端口功率代理、空间场强与受试设备失效三类证据不可混用同一 dB 指标互推。",
+            "when_to_question": "若研究对象本身是端口代理且证明线性一致可例外。",
+            "tags": "加载,证据",
+        }, actor="dsh")["item"]
+        self.assertEqual(src["status"], "pending")
+
+        def fake_llm(messages, cfg):
+            reply = (
+                "**一句话说人话**：这条防止拿端口功率当成设备失效。\n\n"
+                "```steward_actions\n"
+                + json.dumps([{
+                    "action_type": "playbook_merge",
+                    "title": f"合并 #{src['id']} 进现行 #{tgt['id']}",
+                    "reason": "避免同类边界规则重复占用日常预算",
+                    "payload": {
+                        "target_id": tgt["id"],
+                        "source_id": src["id"],
+                        "title": f"{tgt['title']}（含观测通道分层）",
+                        "rule": tgt["rule"][:180] + "；且须区分端口代理、场测量与设备失效三类观测通道。",
+                        "when_to_question": "若研究目标本身限定单一代理模型且线性成立时可放宽。",
+                    },
+                }], ensure_ascii=False)
+                + "\n```"
+            )
+            return reply, "api:deepseek-chat"
+
+        prev_hook = st._TEST_LLM_FN
+        st._TEST_LLM_FN = fake_llm
+        try:
+            res = st.ask_steward(self.pid, f"解释 #{src['id']}", context_kind="playbook", context_ref=str(src["id"]))
+            self.assertNotIn("steward_actions", res["assistant_message"]["content"])
+            self.assertEqual(len(res["proposals"]), 1)
+            prop = res["proposals"][0]
+            self.assertEqual(prop["status"], "pending")
+            self.assertIn(tgt["title"], prop["before_preview"])
+            # Before PI approves, playbook MUST remain untouched!
+            mid_items = {x["id"]: x for x in core.list_playbook(include_archive=True)["items"]}
+            self.assertEqual(mid_items[src["id"]]["status"], "pending")
+            self.assertEqual(mid_items[tgt["id"]]["version"], tgt["version"])
+            # PI approves graded proposal -> atomic merge!
+            ap = st.execute_proposal(prop["id"], "approve")
+            self.assertEqual(ap["proposal"]["status"], "applied")
+            after_pb = core.list_playbook(include_archive=True)
+            after_map = {x["id"]: x for x in after_pb["items"]}
+            self.assertEqual(after_map[src["id"]]["status"], "archived")
+            self.assertEqual(after_map[tgt["id"]]["version"], tgt["version"] + 1)
+            self.assertIn("观测通道分层", after_map[tgt["id"]]["title"])
+            self.assertTrue(any(h["item_id"] == tgt["id"] for h in after_pb["history"]))
+        finally:
+            st._TEST_LLM_FN = prev_hook
+
+    def test_v80_steward_proposal_safety_guards(self):
+        import steward as st
+        # 1. chat_draft NEVER posts to group chat automatically
+        before_msgs = core.read_group_chat(self.pid, limit=50)["total_count"]
+        p_draft = core.create_steward_proposal(
+            self.pid, "chat_draft", "草拟群聊指令",
+            payload={"recipients": ["codex"], "body": "请核对 R6 第 10 页表格"},
+        )
+        r_draft = st.execute_proposal(p_draft["id"], "approve")
+        self.assertEqual(r_draft["draft"]["body"], "请核对 R6 第 10 页表格")
+        self.assertEqual(core.read_group_chat(self.pid, limit=50)["total_count"], before_msgs)
+
+        # 2. dismiss leaves state untouched
+        p_dis = core.create_steward_proposal(self.pid, "mission_update", "改阶段", payload={"project_id": self.pid, "version_label": "R99"})
+        st.execute_proposal(p_dis["id"], "dismiss")
+        self.assertNotEqual(core.get_project(self.pid).get("version_label"), "R99")
+
+        # 3. member_remind is BLOCKED on sealed review rooms!
+        rev = core.create_review(self.pid, "", "封存审核", reviewers=["reviewer"])
+        core.submit_review_report(rev["id"], "reviewer", "需修改", "问题详述", checked_scope="全文", unchecked_items="无", depth_tags=["读了全文"])
+        sub_id = core.list_review_submissions(rev["id"], viewer_id="user")["submissions"][0]["id"]
+        core.publish_review(rev["id"], verdict="需修改", submission_ids=[sub_id])
+        p_rem = core.create_steward_proposal(
+            rev["id"], "member_remind", "提醒已封存审稿人",
+            payload={"project_id": rev["id"], "member_id": "reviewer", "body": "补交一下"},
+        )
+        with self.assertRaisesRegex(ValueError, "封存"):
+            st.execute_proposal(p_rem["id"], "approve")
+
+        # 4. lock_release unlocks stale lock safely
+        core.lock_path(self.pid, "codex", "paper/test.md", "写稿")
+        p_lk = core.create_steward_proposal(self.pid, "lock_release", "解锁", payload={"project_id": self.pid, "rel_path": "paper/test.md"})
+        st.execute_proposal(p_lk["id"], "approve")
+        self.assertEqual(core.list_locks(self.pid), [])
+
+    def test_v80_steward_deterministic_audit_and_secret_redaction(self):
+        import steward as st
+        # Plant 4 audit issues: pending playbook, blocked task, stale lock, review anchor drift
+        core.upsert_playbook_item({"track": "research", "title": "重复测试规则", "rule": "按双键核对 DOI 与题名去重", "tags": "DOI"}, actor="dsh")
+        core.upsert_task(self.pid, "等待 PI 提供暗室参数", "user", status="blocked", updated_by="codex")
+        core.lock_path(self.pid, "codex", "Step1/notes.md", "编辑")
+        rev = core.create_review(self.pid, "", "目标漂移测试", reviewers=["reviewer"])
+        core.edit_project_mission(self.pid, "新阶段", anchor="全新长期目标 A")
+        audit = st.run_project_audit(self.pid, dispatch_snapshot={"member_states": {"codex": {"state": "idle"}}})
+        cats = {it["category"] for it in audit["items"]}
+        self.assertIn("记忆审批", cats)
+        self.assertIn("任务阻塞", cats)
+        self.assertIn("文件锁", cats)
+        self.assertIn("审核对齐", cats)
+
+        # Secret redaction check: raw API key must NEVER appear in public config or steward state
+        secret = "sk-super-secret-99887766"
+        st.update_steward_config({"api_key": secret, "mode": "auto"})
+        pub = st.get_steward_config_public()
+        self.assertTrue(pub["has_api_key"])
+        self.assertNotIn(secret, json.dumps(pub, ensure_ascii=False))
+        full_st = st.get_steward_state(self.pid)
+        self.assertNotIn(secret, json.dumps(full_st, ensure_ascii=False))
+        st.update_steward_config({"clear_api_key": True})
+        self.assertFalse(st.get_steward_config_public()["has_api_key"])
+
+    def test_v80_steward_dual_mode_fallback_and_disable(self):
+        import steward as st
+        st.update_steward_config({"enabled": True, "mode": "auto", "api_key": "sk-dummy-12345678"})
+        with patch.object(st, "_call_openai_compat", side_effect=RuntimeError("模拟直连超时")), \
+             patch.object(st, "_call_dsh_readonly", return_value=("本机兜底回复", "dsh:deepseek/deepseek-flash")), \
+             patch.object(st, "get_steward_config_public", return_value={
+                 "enabled": True, "mode": "auto", "api_base": "https://api.deepseek.com/v1",
+                 "api_model": "deepseek-chat", "dsh_available": True, "effective_dsh_model": "deepseek/deepseek-flash",
+                 "dsh_warning": "",
+             }):
+            txt, eng, fb = st.call_steward_llm([{"role": "user", "content": "hi"}])
+            self.assertEqual(txt, "本机兜底回复")
+            self.assertEqual(eng, "dsh:deepseek/deepseek-flash")
+            self.assertIn("无缝切至本机 DSH", fb)
+        st.update_steward_config({"enabled": False, "clear_api_key": True})
+        with self.assertRaisesRegex(RuntimeError, "已关闭"):
+            st.call_steward_llm([{"role": "user", "content": "hi"}])
+
+    def test_v081_no_personal_hardcodes_or_secrets(self):
+        import re as _re
+        plat = Path(__file__).resolve().parent
+        checked = 0
+        for p in [*plat.glob("*.py"), *(plat / "web").glob("*")]:
+            if p.name in ("migrate_emc.py", "test_platform.py") or not p.is_file():
+                continue
+            txt = p.read_text(encoding="utf-8", errors="replace")
+            checked += 1
+            self.assertNotIn("16438", txt, f"个人用户名路径残留于 {p.name}")
+            self.assertNotIn("EMC_可编程", txt, f"个人课题路径残留于 {p.name}")
+            self.assertNotIn("上海大学", txt, f"特定机构硬编码残留于 {p.name}")
+            self.assertIsNone(_re.search(r"sk-[A-Za-z0-9]{20,}", txt), f"疑似密钥残留于 {p.name}")
+        self.assertGreaterEqual(checked, 10)
+
+    def test_v081_custom_engine_paths_and_opencode_claude_discovery(self):
+        import dispatcher as disp
+        import local_engines as local
+        fake_oc = self.root / "fake_opencode.bat"
+        fake_cl = self.root / "fake_claude.bat"
+        fake_dsh = self.root / "fake_dsh.cmd"
+        for fp in (fake_oc, fake_cl, fake_dsh):
+            fp.write_text("@echo 1.2.3\n", encoding="utf-8")
+        core.set_platform_config({"engine_paths": {"opencode": str(fake_oc), "claude": str(fake_cl), "dsh": str(fake_dsh)}})
+        with patch.object(disp, "_probe_version", return_value="1.2.3"):
+            oc = disp.discover_opencode()
+            cl = disp.discover_claude()
+            self.assertTrue(oc["available"])
+            self.assertEqual(Path(oc["path"]).resolve(), fake_oc.resolve())
+            self.assertTrue(cl["available"])
+            self.assertEqual(Path(cl["path"]).resolve(), fake_cl.resolve())
+        dp = local.dsh_probe(disp._custom_engine_bin("dsh"))
+        self.assertTrue(dp["available"])
+        self.assertEqual(Path(dp["path"]).resolve(), fake_dsh.resolve())
+        # Verify opencode & claude are valid engines when creating custom members
+        m_oc = core.upsert_member({"id": "oc-1", "name": "OpenCode", "engine": "opencode", "is_new": True})
+        m_cl = core.upsert_member({"id": "cl-1", "name": "Claude", "engine": "claude", "is_new": True})
+        self.assertEqual(m_oc["engine"], "opencode")
+        self.assertEqual(m_cl["engine"], "claude")
+
+    def test_v081_opencode_and_claude_stream_parsers(self):
+        import stream_parser as sp
+        evs_o, info_o = sp.parse_opencode_line(json.dumps({
+            "type": "text", "sessionID": "oc-sess-42", "part": {"type": "text", "text": "OpenCode 结论完成"}
+        }))
+        self.assertEqual(info_o["session_id"], "oc-sess-42")
+        self.assertEqual(info_o["text"], "OpenCode 结论完成")
+        self.assertEqual(evs_o[0]["kind"], "narration")
+        _, info_ou = sp.parse_opencode_line(json.dumps({
+            "type": "step_finish", "part": {"tokens": {"input": 1200, "output": 300, "cache": {"read": 500}}}
+        }))
+        self.assertEqual(info_ou["usage"]["input_tokens"], 1200)
+        self.assertEqual(info_ou["usage"]["cached_tokens"], 500)
+
+        evs_c, info_c = sp.parse_claude_line(json.dumps({
+            "type": "assistant", "session_id": "cl-sess-99",
+            "message": {"content": [{"type": "tool_use", "name": "Read", "input": {"path": "a.md"}}, {"type": "text", "text": "Claude 分析完成"}]}
+        }))
+        self.assertEqual(info_c["session_id"], "cl-sess-99")
+        self.assertEqual(info_c["text"], "Claude 分析完成")
+        self.assertTrue(any(e["kind"] == "tool" for e in evs_c))
+        _, info_cr = sp.parse_claude_line(json.dumps({
+            "type": "result", "result": "最终输出", "usage": {"input_tokens": 900, "output_tokens": 210}
+        }))
+        self.assertEqual(info_cr["final_text"], "最终输出")
+        self.assertEqual(info_cr["usage"]["output_tokens"], 210)
+
+    def test_v081_updater_semver_repo_parse_and_dirty_guard(self):
+        import updater as upd
+        self.assertEqual(upd.parse_semver("v0.8.1.0"), (0, 8, 1, 0))
+        self.assertTrue(upd.parse_semver("v0.8.2.0") > upd.parse_semver("0.8.1.0"))
+        self.assertTrue(upd.parse_semver("v1.0.0") > upd.parse_semver("0.9.9.9"))
+        self.assertEqual(upd.parse_github_repo("https://github.com/alice/kairoden-lab.git"), "alice/kairoden-lab")
+        self.assertEqual(upd.parse_github_repo("git@github.com:alice/kairoden-lab.git"), "alice/kairoden-lab")
+        self.assertEqual(upd.parse_github_repo("alice/kairoden-lab"), "alice/kairoden-lab")
+
+        with patch.object(upd, "_github_get_json", return_value={"tag_name": "v0.8.2.0", "body": "新增功能", "html_url": "https://github.com/a/b/releases/v0.8.2.0"}), \
+             patch.object(upd, "get_local_git_info", return_value={"git_installed": True, "is_git_repo": True, "remote_url": "https://github.com/a/b.git", "dirty": False, "effective_repo": "a/b"}):
+            res = upd.check_for_updates("0.8.1.0", repo="a/b")
+            self.assertTrue(res["ok"])
+            self.assertTrue(res["has_update"])
+            self.assertEqual(res["latest_version"], "0.8.2.0")
+            self.assertTrue(res["can_git_update"])
+
+        with patch.object(upd, "get_local_git_info", return_value={"git_installed": True, "is_git_repo": True, "remote_url": "https://github.com/a/b.git", "dirty": True, "commit": "abc1234"}):
+            with self.assertRaisesRegex(ValueError, "未提交"):
+                upd.apply_git_update()
+
+    def test_v081_changelog_json_consistency(self):
+        import server as srv
+        d = json.loads((Path(__file__).resolve().parent / "ISSUES_AND_VERSIONS.json").read_text(encoding="utf-8"))
+        self.assertEqual(d["current_version"], srv.PLATFORM_VERSION)
+        s = d["issue_stats"]
+        self.assertEqual(sum(c["count"] for c in s["by_category"]), s["total_issues"])
+        self.assertEqual(sum(c["resolved"] for c in s["by_category"]), s["resolved_issues"])
+        self.assertEqual(s["total_issues"] - s["resolved_issues"], s["open_issues"])
+
+if __name__=="__main__":
+    unittest.main()
+
