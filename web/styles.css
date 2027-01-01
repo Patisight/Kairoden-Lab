@@ -118,7 +118,15 @@ body.resizing iframe, body.resizing-h iframe { pointer-events: none !important; 
   transition: all 0.14s;
 }
 .ver-pill:hover { background: var(--accent); color: #fff; }
-.brand-sub { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 5px; margin-top: 2px; }
+.brand-meta { flex: 1; min-width: 0; }
+.brand-sub-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 2px; }
+.brand-sub { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+.lang-pill {
+  font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 6px;
+  background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border);
+  flex-shrink: 0; transition: all 0.14s;
+}
+.lang-pill:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 
 /* Project Switcher */
 .proj-switcher { display: flex; gap: 5px; align-items: center; }

@@ -729,7 +729,10 @@ class Handler(BaseHTTPRequestHandler):
                 if CHANGELOG_JSON_PATH.is_file():
                     meta = json.loads(CHANGELOG_JSON_PATH.read_text(encoding="utf-8", errors="replace"))
                 md_txt = CHANGELOG_MD_PATH.read_text(encoding="utf-8", errors="replace") if CHANGELOG_MD_PATH.is_file() else ""
+                en_path = HERE / "CHANGELOG.en.md"
+                md_en = en_path.read_text(encoding="utf-8", errors="replace") if en_path.is_file() else ""
                 meta["markdown"] = md_txt
+                meta["markdown_en"] = md_en
                 self._send_json(meta)
             except Exception as exc:
                 self._send_json({"error": str(exc)}, status=500)
@@ -998,6 +1001,7 @@ class Handler(BaseHTTPRequestHandler):
                     context_ref=str(body.get("context_ref") or ""),
                     deliverables=delivs,
                     dispatch_snapshot=disp_snap,
+                    lang=str(body.get("lang") or "zh"),
                 )
                 _invalidate_steward_badge(proj["id"])
                 self._send_json(res)

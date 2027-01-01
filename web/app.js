@@ -2015,7 +2015,9 @@
     body.textContent = "";
     if (changelogRawMd) {
       const md = el("div", "md-body");
-      md.innerHTML = window.EMCMarkdown.render(changelogCache.markdown || "暂无 CHANGELOG.md");
+      const isEn = window.KairodenI18n && window.KairodenI18n.getLang() === "en";
+      const src = isEn ? (changelogCache.markdown_en || changelogCache.markdown || "No CHANGELOG.en.md") : (changelogCache.markdown || "暂无 CHANGELOG.md");
+      md.innerHTML = window.EMCMarkdown.render(src);
       bindMarkdownActions(md);
       body.appendChild(md);
       return;
@@ -3226,11 +3228,16 @@
 
     if (!msgs.length) {
       const wel = el("div", "st-welcome");
-      wel.innerHTML =
-        `<strong>你好，我是 Kairoden 管家（Steward）</strong><br/>` +
-        `我只跟你私下交流，<strong>绝不发进群聊惊动团队</strong>。我的记忆由本地数据库独立管理（近期轮次 + 自动滚动压缩 + 结构化长期记忆），` +
-        `无论你切直连 DeepSeek API 还是本机 DSH，记忆都连续不重置。<br/><br/>` +
-        `• 在<strong>方法论审批 / 看板 / 审核群 / 工作台</strong>点 <code>✨ 问管家</code>，立刻帮你翻成人话并给出「改前→改后」一键批准卡。`;
+      const isEn = window.KairodenI18n && window.KairodenI18n.getLang() === "en";
+      wel.innerHTML = isEn
+        ? `<strong>Hi, I'm Kairoden Steward</strong><br/>` +
+          `Our chats stay strictly private and <strong>never post to the team channel</strong>. My 3-tier memory lives in local SQLite (recent turns + rolling compression + curated long-term memory), ` +
+          `so switching between Direct API and local DSH never wipes context.<br/><br/>` +
+          `• Click <code>✨ Ask Steward</code> on any playbook card, task, review banner, or workbench to get plain-language explanations and before/after approval cards.`
+        : `<strong>你好，我是 Kairoden 管家（Steward）</strong><br/>` +
+          `我只跟你私下交流，<strong>绝不发进群聊惊动团队</strong>。我的记忆由本地数据库独立管理（近期轮次 + 自动滚动压缩 + 结构化长期记忆），` +
+          `无论你切直连 DeepSeek API 还是本机 DSH，记忆都连续不重置。<br/><br/>` +
+          `• 在<strong>方法论审批 / 看板 / 审核群 / 工作台</strong>点 <code>✨ 问管家</code>，立刻帮你翻成人话并给出「改前→改后」一键批准卡。`;
       stream.appendChild(wel);
     } else {
       msgs.forEach((m) => {
@@ -3285,6 +3292,7 @@
         prompt: text,
         context_kind: contextKind,
         context_ref: contextRef,
+        lang: window.KairodenI18n ? window.KairodenI18n.getLang() : "zh",
       });
       if ($("stInput") && contextKind === "chat") $("stInput").value = "";
       if (r.compacted) toast("早期对话已自动滚动压缩并提炼长期记忆", 3200);
@@ -3844,6 +3852,13 @@
     toast("已扫描项目下载目录");
   };
 
+  if (window.KairodenI18n) {
+    window.KairodenI18n.onChange(() => {
+      if ($("changelogModal")?.classList.contains("open") && changelogCache) renderChangelogModal();
+      if (stewardCache) renderStewardPanel();
+      if (state) renderState(state);
+    });
+  }
   initTheme();
   syncNotifyBtn();
   initSwatches();

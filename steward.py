@@ -1416,6 +1416,7 @@ def ask_steward(
     context_ref: str = "",
     deliverables: dict[str, Any] | None = None,
     dispatch_snapshot: dict[str, Any] | None = None,
+    lang: str = "zh",
 ) -> dict[str, Any]:
     """Run one Steward turn with full 3-tier memory continuity, proposal parsing, and auto-compaction."""
     user_text = (prompt or "").strip()
@@ -1435,6 +1436,8 @@ def ask_steward(
         sys_content += "\n\n" + mem_block
     if extra_rule:
         sys_content += "\n\n【本次任务特别要求】\n" + extra_rule
+    if (lang or "zh").strip().lower().startswith("en"):
+        sys_content += "\n\n[Language Requirement] Reply concisely in natural, clear English (keep JSON keys and IDs unchanged)."
 
     messages: list[dict[str, str]] = [{"role": "system", "content": sys_content}]
     messages.extend(recent_history)

@@ -719,6 +719,29 @@ class PlatformTests(unittest.TestCase):
         self.assertEqual(sum(c["resolved"] for c in s["by_category"]), s["resolved_issues"])
         self.assertEqual(s["total_issues"] - s["resolved_issues"], s["open_issues"])
 
+    def test_v082_i18n_assets_and_steward_english_mode(self):
+        plat = Path(__file__).resolve().parent
+        i18n_js = (plat / "web" / "i18n.js").read_text(encoding="utf-8")
+        self.assertIn("KairodenI18n", i18n_js)
+        self.assertIn("kairoden-lang", i18n_js)
+        idx_html = (plat / "web" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="langBtn"', idx_html)
+        self.assertIn("/static/i18n.js", idx_html)
+        self.assertTrue((plat / "CHANGELOG.en.md").is_file())
+
+        import steward as st
+        seen_sys = []
+        prev_hook = st._TEST_LLM_FN
+        def fake_llm(messages, cfg):
+            seen_sys.append(messages[0]["content"])
+            return "All clear.", "api:test"
+        st._TEST_LLM_FN = fake_llm
+        try:
+            st.ask_steward(self.pid, "Quick status check", lang="en")
+            self.assertIn("natural, clear English", seen_sys[-1])
+        finally:
+            st._TEST_LLM_FN = prev_hook
+
 if __name__=="__main__":
     unittest.main()
 
