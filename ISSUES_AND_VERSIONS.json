@@ -1,613 +1,187 @@
 {
-  "current_version": "0.8.1.0",
+  "current_version": "0.8.1.1",
   "updated_at": "2027-01-01",
-  "versioning_note": "Pre-1.0 四段式语义版本 v0.<主里程碑>.<功能版>.<热修位>（历史内测 v1.0~v8.0 统一重整为 v0.1.0.0~v0.8.0.0，架构重大代际跃升稳定发布后再升 1.x）",
+  "versioning_note": "Pre-1.0 四段式语义版本 v0.<阶段>.<功能>.<热修>",
   "issue_stats": {
-    "total_issues": 75,
-    "resolved_issues": 73,
+    "total_issues": 77,
+    "resolved_issues": 75,
     "open_issues": 2,
     "by_category": [
-      {
-        "category": "稳定性与并发调度",
-        "count": 9,
-        "resolved": 9
-      },
-      {
-        "category": "浏览器与文献工具",
-        "count": 7,
-        "resolved": 7
-      },
-      {
-        "category": "人机交互与可观测性",
-        "count": 7,
-        "resolved": 7
-      },
-      {
-        "category": "模型配置与权限",
-        "count": 6,
-        "resolved": 6
-      },
-      {
-        "category": "界面布局与体验",
-        "count": 4,
-        "resolved": 4
-      },
-      {
-        "category": "目标、审核与调度",
-        "count": 7,
-        "resolved": 7
-      },
-      {
-        "category": "本机适配与体验验收",
-        "count": 5,
-        "resolved": 3
-      },
-      {
-        "category": "记忆方法论与群组体验",
-        "count": 3,
-        "resolved": 3
-      },
-      {
-        "category": "测评整改（QA-01~QA-17）",
-        "count": 17,
-        "resolved": 17
-      },
-      {
-        "category": "内置管家与三层记忆治理",
-        "count": 5,
-        "resolved": 5
-      },
-      {
-        "category": "开源通用化、多引擎适配与远程更新",
-        "count": 5,
-        "resolved": 5
-      }
+      { "category": "稳定性与并发调度", "count": 9, "resolved": 9 },
+      { "category": "浏览器与文献工具", "count": 7, "resolved": 7 },
+      { "category": "人机交互与可观测性", "count": 7, "resolved": 7 },
+      { "category": "模型配置与权限", "count": 6, "resolved": 6 },
+      { "category": "界面布局与体验", "count": 4, "resolved": 4 },
+      { "category": "目标、审核与调度", "count": 7, "resolved": 7 },
+      { "category": "引擎适配与验证", "count": 5, "resolved": 3 },
+      { "category": "方法论与群组体验", "count": 3, "resolved": 3 },
+      { "category": "质量整改（QA-01~QA-17）", "count": 17, "resolved": 17 },
+      { "category": "内置管家与三层记忆治理", "count": 5, "resolved": 5 },
+      { "category": "开源通用化、多引擎适配与更新机制", "count": 7, "resolved": 7 }
     ]
   },
   "versions": [
     {
-      "version": "v0.8.1.0",
+      "version": "v0.8.1.1",
       "date": "2027-01-01",
-      "title": "开源通用化 · 跨平台 7 引擎自动探测（含 OpenCode/Claude）与零服务器 Git 更新",
-      "issues_fixed": 5,
-      "user_request": "开源发布前消除本机定制痕迹，让其他人在自己电脑上也能自动加载 Codex、Antigravity、OpenCode、DeepSeek Harness、Claude Code、ZCode 等 Agent；采用更理性的 Pre-1.0 版本号 v0.8.1.0；无需自建服务器，直接通过 Git/GitHub 管理远程版本更新。",
-      "previous_issues": "源码含作者本机桌面默认路径与特定高校示例文案；CLI 探测偏 Windows 硬编码且缺少 OpenCode / Claude Code 与自定义路径入口；单实例锁、浏览器探测与终端打开仅限 Windows；缺少内置远程检查更新与安全 Git 拉取机制；缺少开源 LICENSE、CI 自动化测试与 Release 打包流。",
-      "management_and_optimization": "全面去个人化并新增防回流单测；升级 7 引擎 + 浏览器 4 级跨平台自动发现并原生接入 OpenCode 与 Claude Code，设置页提供自定义路径覆盖与一键建成员；实现零服务器 updater.py（GitHub Releases API 检查 + 安全 git pull --ff-only）；统一重整版本号为 v0.8.1.0 并补齐 MIT LICENSE、CONTRIBUTING.md、跨平台启停/更新脚本与 GitHub Actions CI/Release。",
-      "summary": "面向 GitHub 开源与跨平台部署的通用化升级：彻底去个人硬编码，支持 Win/macOS/Linux 自动探测 7 大本地 CLI Agent（新增 OpenCode 与 Claude Code）及自定义路径覆盖，内置零服务器 GitHub 远程检查与一键安全更新，统一重整 Pre-1.0 语义版本号为 v0.8.1.0，并补齐 MIT 许可证与 CI/Release 自动化流。",
-      "issue_ids": [
-        "I-54",
-        "I-55",
-        "I-56",
-        "I-57",
-        "I-58"
-      ],
+      "title": "远程更新检测兜底与发布文档规范化",
+      "issues_fixed": 2,
+      "summary": "为 updater.py 增加 Git 原生远程回退以规避 GitHub 匿名 API HTTP 403 限频，并将发布说明、台账、代码注释与前端占位示例收敛为纯平台功能描述。",
+      "issue_ids": ["I-59", "I-60"],
       "highlights": [
-        "【I-54 · 彻底去个人化】移除个人桌面路径与高校硬编码，新库默认创建干净通用工作区（现有数据库 100% 不受影响）；.gitignore 屏蔽个人迁移脚本与全部私密运行数据；新增源码防个人路径回流单测。",
-        "【I-55 · 跨平台 7 引擎自动发现 + OpenCode/Claude 原生接入】原生接入 OpenCode（opencode run --format json）与 Claude Code（claude -p --output-format stream-json）及流式解析器；全部 7 引擎支持 4 级探测（环境变量 → 设置页自定义路径 → PATH → 跨平台默认目录），设置页上线可视化引擎体检与一键「+ 建成员」。",
-        "【I-56 · 跨平台兼容与一键脚本】单实例锁同时支持 Windows 互斥锁与 POSIX fcntl.flock；研究浏览器跨平台探测 Chrome/Edge/Chromium/Brave；终端启动兼容 Win/macOS/Linux；附 start/stop/update 跨平台脚本。",
-        "【I-57 · 零服务器 GitHub 远程更新】新增 updater.py 与版本弹窗更新条：自动识别 git origin 仓库，调 GitHub 公开 API 对比四段语义版本，支持安全 git pull --ff-only 一键升级且绝不覆盖 data/ 与 browser_profile/。",
-        "【I-58 · Pre-1.0 版本重整与开源治理】全站统一为 v0.8.1.0（历史内测 v1.0~v8.0 映射为 v0.1.0.0~v0.8.0.0）；补齐 MIT LICENSE、CONTRIBUTING.md 与 GitHub Actions（Win + Ubuntu 自动测试与 Tag 自动发 Release zip）。"
+        "【I-59】GitHub REST API 返回 HTTP 403/404 或网络错误时，自动回退 git ls-remote --tags origin 对比四段语义版本并检测分支新提交。",
+        "【I-60】精简 RELEASE_NOTES.md、CHANGELOG.md、CHANGELOG.en.md、ISSUES_AND_VERSIONS.json 及代码注释/前端占位文案，仅保留与平台功能直接相关的信息。"
       ],
       "records": [
         {
-          "id": "I-54",
-          "title": "开源前源码个人路径与机构文案清理",
-          "requirement": "公开开源前不能泄露个人电脑路径或强绑定个人课题。",
-          "evidence": "扫描发现 core.py 默认路径含个人桌面目录，mcp_server/web 含特定高校示例。",
-          "change": "改用 KAIRODEN_DEFAULT_PROJECT_ROOT 与通用工作区默认值，文案全面通用化，.gitignore 屏蔽个人迁移脚本。",
-          "check": "新增单测扫描全部源码确认零个人用户名/桌面硬编码回流。",
+          "id": "I-59",
+          "title": "GitHub 匿名 API 限频导致远程版本检查失败",
+          "evidence": "共享出口网络请求 api.github.com 返回 HTTP 403，而 git ls-remote --tags origin 正常可用。",
+          "change": "updater.py 增加 git ls-remote --tags / --heads origin 自动兜底，兼容公开与私有仓库。",
+          "check": "单元测试覆盖 HTTP 403 回退标签与分支检测。",
           "status": "已验证"
         },
         {
-          "id": "I-55",
-          "title": "跨平台通用 Agent 自动探测与 OpenCode/Claude 接入",
-          "requirement": "开源后其他用户的电脑能自动识别 Codex、Antigravity、OpenCode、DSH、Claude Code、ZCode 等 Agent。",
-          "evidence": "原探测逻辑偏 Windows 写死路径，且未收编 OpenCode 与 Claude Code CLI。",
-          "change": "新增 opencode/claude 引擎全链路支持与流式解析；建立 4 级跨平台发现 + 设置页自定义路径覆盖与一键建成员。",
-          "check": "单测覆盖自定义路径覆盖与 OpenCode/Claude JSON 流式解析；实机设置页验证 7 引擎扫描展示。",
-          "status": "已验证"
-        },
-        {
-          "id": "I-56",
-          "title": "跨平台单实例锁、浏览器探测与启停脚本",
-          "requirement": "降低 Windows 强耦合，支持 macOS/Linux 顺畅运行。",
-          "evidence": "server.py 单实例锁仅用 msvcrt，browser_bridge 仅查 Windows 路径。",
-          "change": "补齐 POSIX fcntl.flock、macOS/Linux 浏览器与终端探测，新增 start/stop/update 跨平台脚本。",
-          "check": "语法编译 + 单元测试 + GitHub Actions Win/Ubuntu 双平台 CI 配置就绪。",
-          "status": "已验证"
-        },
-        {
-          "id": "I-57",
-          "title": "零服务器 GitHub 远程检查与安全 Git 一键更新",
-          "requirement": "不买服务器也能实现长期远程版本检查与安全升级。",
-          "evidence": "原平台缺少远程仓库检测与安全拉取机制。",
-          "change": "新增 updater.py（解析 GitHub remote、对比四段 SemVer、安全 git pull --ff-only 拒覆盖脏工作区），集成到版本日志弹窗。",
-          "check": "单测覆盖四段版本比较、HTTPS/SSH 仓库解析、脏树拦截与模拟检查更新；实机弹窗验收。",
-          "status": "已验证"
-        },
-        {
-          "id": "I-58",
-          "title": "Pre-1.0 理性版本重整与 GitHub 开源标准配套",
-          "requirement": "初次开源版本改用 v0.8.1.0，重大架构跨越再升第一位，并完善开源配套。",
-          "evidence": "原 v8.0 编号迭代过快，缺少 LICENSE、CONTRIBUTING 与自动 CI/Release。",
-          "change": "全站统一为 v0.8.1.0 并将历史映射为 v0.1.0.0~v0.8.0.0；新增 MIT LICENSE、CONTRIBUTING.md 与 ci-and-release.yml。",
-          "check": "JSON 台账平衡校验通过（75 项 / 73 闭环 / 2 待外网实机），UI 顶栏与弹窗版本显示一致。",
+          "id": "I-60",
+          "title": "发布文档与占位文案含非通用背景信息",
+          "evidence": "部分发布说明、历史日志、注释与占位文本包含与平台本身无关的背景描述或示例路径。",
+          "change": "全面重写并收敛为客观、项目相关的技术说明与通用占位示例，扩展单测防回流。",
+          "check": "自动化扫描单测通过。",
           "status": "已验证"
         }
+      ]
+    },
+    {
+      "version": "v0.8.1.0",
+      "date": "2027-01-01",
+      "title": "跨平台 7 引擎自动探测（含 OpenCode/Claude）与零服务器更新",
+      "issues_fixed": 5,
+      "summary": "消除本机路径强耦合，新增 OpenCode 与 Claude Code 原生适配器及跨平台四级探测，内置基于 GitHub 的无服务器检查与安全更新器。",
+      "issue_ids": ["I-54", "I-55", "I-56", "I-57", "I-58"],
+      "highlights": [
+        "【I-54】默认使用通用工作区与环境变量 KAIRODEN_DEFAULT_PROJECT_ROOT，加固 .gitignore 隔离数据库、密钥、截图与浏览器登录态。",
+        "【I-55】原生接入 OpenCode 与 Claude Code 及其 JSON 流解析器；7 大引擎与浏览器支持 4 级探测、自定义路径覆盖与一键建成员。",
+        "【I-56】补齐 POSIX fcntl.flock 单实例锁、macOS/Linux 浏览器及终端探测，提供 start/stop/update 跨平台脚本。",
+        "【I-57】新增 updater.py 对接 GitHub Releases/Tags 检查更新，支持安全 git pull --ff-only 并拦截脏工作区。",
+        "【I-58】补齐 MIT LICENSE、CONTRIBUTING.md、双语文档与 Windows + Ubuntu CI/Release 自动打包流。"
       ]
     },
     {
       "version": "v0.8.0.0",
       "date": "2027-01-01",
-      "title": "内置「Kairoden 管家（Steward）」· 平台自持三层记忆、双引擎无缝切换与分级巡检",
+      "title": "内置 Kairoden 管家与三层持久化记忆",
       "issues_fixed": 5,
-      "user_request": "审批方法论时看不懂术语与旧规则区别、又不想在群聊打扰科研 Agent；希望内置常驻 DeepSeek 软件管家协助全局科研/审稿管理、发现漏项并温和提醒，采用直连 API 优先 + 本机 DSH 自动兜底的双模式，同时建立完整记忆压缩与长期记忆机制保证切模型不失忆，并坚持极简 UI 与高兼容不臃肿。",
-      "previous_issues": "缺少 PI 私密顾问通道；旧会话绑定引擎导致切换即失忆；方法论审批缺一键人话解读与原子合并工具；阶段滞后/文件漂移/僵尸锁/漏交正式报告缺少统一零开销巡检与分级预览执行。",
-      "management_and_optimization": "新建高度解耦的 steward.py 模块与 4 张 SQLite 增量表（steward_messages / steward_compactions / steward_memories / steward_proposals），实现双模式无缝驱动、模型无关三层记忆与滚动压缩、本地 <30ms 零开销 8 维巡检、11 种白名单安全动作分级批准卡，并在右侧栏升级 4 轻标签（Alt+G）与全站卡片「✨ 问管家」入口；补充 .gitignore 与 GitHub 文档规范。",
-      "summary": "新增完全解耦的 PI 专属内置软件管家（steward.py）：双模式自动驱动（优先直连 DeepSeek/OpenAI 兼容 API，未填 Key 或异常无缝切本机只读沙箱 DSH），平台自持模型无关三层记忆与滚动压缩（切模型永不重置记忆），随处可点「✨ 问管家」说人话对比合并方法论、解读审稿与报错，并配备零开销静默巡检与「改前→改后」分级批准动作卡。26/26 单测通过 + 实机浏览器全链路验收。",
-      "issue_ids": [
-        "I-49",
-        "I-50",
-        "I-51",
-        "I-52",
-        "I-53"
-      ],
+      "summary": "新增解耦的只读分析与治理模块 steward.py：双模式 API/DSH 路由、SQLite 三层记忆与滚动压缩、本地零开销巡检及分级批准卡。",
+      "issue_ids": ["I-49", "I-50", "I-51", "I-52", "I-53"],
       "highlights": [
-        "【I-49 · 双模式无缝驱动】支持直连 DeepSeek/OpenAI 兼容 API（纯标准库低延迟）与本机 DeepSeek Harness 只读沙箱自动兜底；API Key 独立落盘 data/steward_secret.json 且永不回传前端或日志；提供总开关关闭后零后台占用。",
-        "【I-50 · 平台自持三层记忆】SQLite 独立实现模型无关三层记忆：Tier 1 近期对话（steward_messages）、Tier 2 自动/手动滚动压缩摘要（steward_compactions）、Tier 3 结构化长期记忆库（steward_memories，支持全院通用/单课题隔离、适用边界与 Markdown 镜像），切换引擎与模型记忆 100% 连续不重置。",
-        "【I-51 · 随处问管家说人话】在待审/现行方法论卡片、方法论工具栏、看板任务、审稿横幅、R6 交付卡与成员工作台嵌入极简「✨ 问管家」按钮，右侧检视栏升级为 4 轻标签（快捷键 Alt+G），私密解读绝不打扰群聊。",
-        "【I-52 · 原子方法论合并与分级批准卡】新增 core.merge_playbook_items 与 steward_proposals，所有修改/合并/提醒先出真实「改前→改后」对比卡，PI 批准后原子升级旧条版本、快照留档并归档冗余提议；群聊草稿只填框不自动发。",
-        "【I-53 · 零开销静默巡检与安全边界】本地 <30ms 零 Token 扫描待审重词、容量上限、版本脱节、审核目标漂移、任务漂移/阻塞、僵尸文件锁、中断恢复与审稿漏交正式报告；已封存审核群严禁发提醒；配套 GitHub .gitignore 与完整需求/问题/版本台账。"
-      ],
-      "records": [
-        {
-          "id": "I-49",
-          "title": "缺乏独立于科研队列的双模式 PI 软件管家引擎",
-          "requirement": "希望内置 DeepSeek 常驻管家，优先直连 API、无 Key 自动复用本机 DSH，且不拖慢或破坏主系统兼容性。",
-          "evidence": "旧版本无独立私密 AI 通道，提问只能发进群聊触发多名科研 Agent 排队运行。",
-          "change": "新增 steward.py 双模式驱动（直连 OpenAI 兼容 HTTP + 本机 DSH 空只读沙箱兜底），API Key 独立落盘脱敏，支持总开关一键关闭零开销。",
-          "check": "单测验证断连自动降级 DSH、密钥零泄露与关闭态；实机连通性测试 3.2s 返回「管家在线」。",
-          "status": "已验证"
-        },
-        {
-          "id": "I-50",
-          "title": "切换底层模型/通道可能导致记忆重置或错乱",
-          "requirement": "无论走直连 API 还是本机 DSH，切换绝不能重置记忆，须具备完整的压缩机制与长期记忆固化机制。",
-          "evidence": "过往 CLI 会话状态存放在引擎自身 session 中，更换引擎或模型即开启空白会话。",
-          "change": "在 SQLite 构建模型无关三层记忆（steward_messages + steward_compactions + steward_memories）及自动/手动滚动压缩与 Tier 3 提炼，配可视化管理弹窗。",
-          "check": "单测模拟 api:deepseek-chat → dsh:deepseek-v4.1-flash → 自动压缩 → api:deepseek-reasoner 连续验证三层召回无损；修复 core.set_platform_config 白名单键。",
-          "status": "已验证"
-        },
-        {
-          "id": "I-51",
-          "title": "方法论审批与全站卡片缺少无打扰「说人话」解读入口",
-          "requirement": "审批 #7/#6 等方法论或查看报错/审稿时，能私下立刻看懂人话区别，同时保持 UI 清爽克制不臃肿。",
-          "evidence": "待审卡片术语密集、重词提示仍需人工逐字比对，易产生审批疲劳。",
-          "change": "右侧栏紧凑升级 4 轻标签（含 Alt+G 快捷键），全站 6 处业务卡片嵌入克制的「✨ 问管家」入口，私密调用上下文打包解读。",
-          "check": "实机浏览器 1440×900 验收 4 标签 + ↔ 零裁切，点击 #7 成功生成人话对比与合并建议，0 控制台/HTTP 错误。",
-          "status": "已验证"
-        },
-        {
-          "id": "I-52",
-          "title": "方法论缺少原子合并吸收与分级确认执行闭环",
-          "requirement": "巡检和解读全自动，但改标题、合并记忆、发催办须先经 PI 一键批准后再执行。",
-          "evidence": "此前合并两条相近方法论需手工复制编辑再手动归档，无改前→改后预览与原子事务。",
-          "change": "新增 core.merge_playbook_items 与 steward_proposals 11 项白名单动作执行器，从真实库回填改前→改后，支持一键合并并保留历史快照。",
-          "check": "单测验证审批前零修改、批准后原子升级并留存历史快照、忽略零副作用、群聊草稿不自动发、已封存审核群禁发提醒。",
-          "status": "已验证"
-        },
-        {
-          "id": "I-53",
-          "title": "全项目漏项与运维异常分散，缺少零开销巡检与 GitHub 治理规范",
-          "requirement": "自动发现阶段/标题/任务/锁/审稿遗漏并给修复建议；同时完善版本、需求与问题记录便于后续 GitHub 管理。",
-          "evidence": "各类异常散落在群聊、看板、工作台与方法论页；平台目录缺少 .gitignore 防密钥与浏览器 Cookie 误推。",
-          "change": "实现 <30ms 本地 8 维确定性巡检与 12s 状态缓存；新增 platform/.gitignore、platform/README.md 并全量升级 CHANGELOG.md 与 ISSUES_AND_VERSIONS.json。",
-          "check": "单测覆盖 4 类巡检项命中；实机自动检出真实课题 2 条待审重词与 1 条阻塞任务 T-006；源码密钥扫描 0 泄露。",
-          "status": "已验证"
-        }
+        "【I-49】优先直连 OpenAI 兼容 API，未填 Key 或异常自动回退本机只读沙箱 dsh；密钥独立落盘脱敏，支持总开关关闭。",
+        "【I-50】SQLite 独立管理近期对话、滚动压缩摘要与结构化长期记忆，切换底层模型或引擎不重置记忆。",
+        "【I-51】右侧栏升级为 4 轻标签（快捷键 Alt+G），在方法论、看板、审核横幅、交付卡与工作台嵌入私密问管家入口。",
+        "【I-52】新增 core.merge_playbook_items 与 steward_proposals，11 类白名单动作均需改前→改后预览并经确认执行。",
+        "【I-53】本地低耗时 8 维静默巡检并展示轻徽标，覆盖待审重词、容量上限、版本脱节、目标漂移、任务阻塞/漂移、僵尸锁、恢复项与漏交报告。"
       ]
     },
     {
       "version": "v0.7.0.0",
       "date": "2026-12-31",
-      "title": "评测全量整改 · 审稿结论可信、背对背盲审、全路径交付与历史追溯",
+      "title": "审稿门禁、盲审隔离与全链路质量整改",
       "issues_fixed": 17,
-      "user_request": "阅读 platform/测试反馈报告 中的 v6.1.0 使用测评与问题清单（17 项发现），着重分析根因并对软件做整体优化，同时站在用户角度亲自操作测试。",
-      "previous_issues": "审核回传未区分归档回执与正式报告、放宽结论无约束、封存审核群可被误唤醒；任务完成缺文件存在与指纹漂移门禁；多人审稿缺背对背盲审墙；文件索引写死 4 个旧目录找不到 R6 与 zip；聊天无法翻阅早期历史；Token 统计误将输入与缓存相加；文献页仅展示 Step1 旧表看不到本稿引用与案例。",
-      "management_and_optimization": "全栈重构核心数据表（review_submissions / review_verdict_history / recovery_items / handoff_verifications）、6 通道盲审隔离墙、任务交付门禁与 SHA-256 指纹漂移检测、全目录安全遍历与通用路径渲染、首页 R6 交付总览卡、历史分页检索、文献双视图与诚实 Token 口径；完成 21 项单测、10 步隔离 HTTP E2E 与实机浏览器 8 路径点测并顺手修复 5 处实测 UX 细节。",
-      "summary": "针对 2026-12-31 测试反馈报告中的 17 项发现（QA-01 至 QA-17，含 4 项 P0、8 项 P1、5 项 P2）完成底层数据模型、调度路由、MCP 工具与前端交互全量重构，并通过 21 项回归测试与用户视角实机浏览器全流程验收。",
-      "issue_ids": [
-        "QA-01",
-        "QA-02",
-        "QA-03",
-        "QA-04",
-        "QA-05",
-        "QA-06",
-        "QA-07",
-        "QA-08",
-        "QA-09",
-        "QA-10",
-        "QA-11",
-        "QA-12",
-        "QA-13",
-        "QA-14",
-        "QA-15",
-        "QA-16",
-        "QA-17"
-      ],
+      "summary": "完成 17 项核心质量缺陷整改（QA-01 至 QA-17），强化正式审稿可信度、背对背盲审隔离、产物指纹漂移检测、全目录交付与全历史检索。",
+      "issue_ids": ["QA-01", "QA-02", "QA-03", "QA-04", "QA-05", "QA-06", "QA-07", "QA-08", "QA-09", "QA-10", "QA-11", "QA-12", "QA-13", "QA-14", "QA-15", "QA-16", "QA-17"],
       "highlights": [
-        "【QA-01 / QA-11 · P0】正式审稿提交与归档回执彻底分离：新增 submit_review_report 与 review_submissions（强制填已查范围、未覆盖项、深度标签与稿件 SHA-256 指纹）；归档回执/普通群聊严禁回传；放宽结论须填覆写理由并记入 review_verdict_history；支持对历史冲突回传追加不可变结论更正。",
-        "【QA-02 · P0】已回传审核群自动封存：保留历史讨论但不再自动派单，顶栏与提示卡一键引导「为新版本建复审轮次」；支持勾选多份正式报告合并回传并保留审稿分歧。",
-        "【QA-03 · P0】交付门禁与文件指纹漂移检测：禁止非负责人/非验收人/非主责越权标完成；强制核验交付文件在磁盘存在且摘要非空；未完成前置核查阻断终验；磁盘文件改写后看板自动亮起「文件已变更需复核」并支持一键重开。",
-        "【QA-04 · P0】背对背多人盲审隔离：选 ≥2 名审稿员自动建个人工作目录并开启盲审墙（揭盲前按人过滤群聊、收件箱、工作日志、交接摘要与 Markdown 同步）；search_past_projects 全面屏蔽未回传审核群、未揭盲盲审群及母/兄弟群；PI 查看进度并一键揭盲对比。",
-        "【QA-05 / QA-06 · P1】版本与主责变更自动留档，母项目改长期目标时在未结审核群亮起同步/快照提示；发给全员或多人时始终展示明确路由胶囊（「主责统筹 · 1人」↔「并行全部 · N人」），盲审群默认全员并行并回传精确接单回执。",
-        "【QA-07 / QA-08 / QA-09 · P1】重启自动生成恢复清单（区分已交稿免重跑与未完成一键恢复）；新增消息意图 fyi/ack 自动识别「不用再回复」且前端提供「仅告知」开关防无意义回执；工作台区分排队时长、运行时长、ZCode 非流式说明、折叠重复告警并输出中文中断诊断。",
-        "【QA-10 / QA-12 · P1】解除文件检索 4 目录硬编码限制，支持全项目搜索 R6、Markdown/反引号/纯文本三类路径一键预览与 ZIP 源码包下载；聊天页顶部新增动态版本交付摘要卡、历史分页加载与按 #消息号/关键词/成员全文检索；看板分区筛选与一键归档旧任务。",
-        "【QA-13 ~ QA-17 · P2】拆分上下文窗口与本轮消耗（杜绝输入+缓存误相加）；成员卡展示配置来源与兼容告警；共享方法论待审卡片展示来源与相近现行规则对照及撤回；文献页新增「本稿引用与案例」直连 R6 61引/24例；浏览器面板追踪人工接管回查状态。"
-      ],
-      "records": [
-        {
-          "id": "QA-01/11",
-          "title": "正式审稿提交门禁、归档回执拦截与结论覆写留痕",
-          "evidence": "测评报告发现历史审稿群曾回传归档收条而非大修报告，结论宽松覆写缺少理由审计。",
-          "change": "新增 submit_review_report / review_submissions / review_verdict_history，拦截普通消息回传，放宽结论必填覆写理由，支持追加历史更正。",
-          "check": "test_qa01_qa02_sealed_review_override_and_clarify + HTTP E2E + 浏览器核验。",
-          "status": "已验证"
-        },
-        {
-          "id": "QA-02",
-          "title": "已回传审核群封存保护与新版本复审引导",
-          "evidence": "已结审核群仍可被发消息唤醒，导致旧轮次与新稿件混在同一审核群。",
-          "change": "调度层与发消息层屏蔽封存群派单，顶部显示封存横幅并提供「为新版本建复审轮次」一键锚定母项目最新任务与冻结文件。",
-          "check": "单测 + 实机在审·T-026 验证弹窗自动拉取母项目 T-037 与 R6 清单。",
-          "status": "已验证"
-        },
-        {
-          "id": "QA-03",
-          "title": "任务完成门禁与磁盘文件指纹漂移检测",
-          "evidence": "任务标 done 前未核查产物存在性与前置必查，文件改写后看板无变更提醒。",
-          "change": "新增 _check_task_done_gates 与 SHA-256 指纹快照，文件变动时看板标橙「文件已变更」并支持一键退修重开。",
-          "check": "test_qa03_task_gates_and_fingerprint_drift 通过。",
-          "status": "已验证"
-        },
-        {
-          "id": "QA-04",
-          "title": "背对背多人盲审隔离与防泄密墙",
-          "evidence": "同群多名审稿员在揭盲前可互相读取群聊、工作日志或跨项目检索历史。",
-          "change": "选 ≥2 名审稿员自动启用 blind_parallel 隔离墙（覆盖 6 处读取通道）与个人工作目录，支持 PI 揭盲对比与合并回传。",
-          "check": "test_qa04_qa06_blind_parallel_isolation_and_canary_wall（3 枚金丝雀防泄密通过）。",
-          "status": "已验证"
-        },
-        {
-          "id": "QA-05~09",
-          "title": "目标漂移同步、显式路由胶囊、重启恢复、仅告知防刷屏与告警折叠",
-          "evidence": "多成员路由不透明、重启丢任务、口头签收误唤醒、ZCode 耗时/告警可读性弱。",
-          "change": "新增版本留档与审核锚点同步、常驻路由切换胶囊、recovery_items 恢复清单、fyi/ack 意图识别、排队/运行拆分与重复 stderr 折叠。",
-          "check": "test_qa07_qa08_qa12_recovery_fyi_and_pagination + 实机浏览器验收。",
-          "status": "已验证"
-        },
-        {
-          "id": "QA-10/12",
-          "title": "全目录文件预览下载、R6 交付卡、聊天全历史分页检索与看板归档",
-          "evidence": "4 目录硬编码遗漏 R6 与 zip，聊天看不到 150 条以前的旧消息，看板旧任务堆积。",
-          "change": "解除 4 目录限制、扩展 markdown.js 三类路径识别、置顶 R6 交付总览卡、上线 /api/chat/page 与 /api/chat/search 及看板分区归档。",
-          "check": "test_qa10_qa16_full_file_search_and_manuscript_citations + 实机 PDF/CSV/ZIP 验证。",
-          "status": "已验证"
-        },
-        {
-          "id": "QA-13~17",
-          "title": "诚实 Token 口径、配置来源诊断、方法论对照、本稿引用视图与接管回查",
-          "evidence": "输入+缓存误相加失真；文献页看不到 R6 61引/24例；人工登录接管无闭环记录。",
-          "change": "拆分窗口与单轮 Token（异常标 ⚠口径待查）、展示配置来源、待审方法论附相近现行对照、文献页新增本稿引用与案例、浏览器面板追踪 handoff_verifications。",
-          "check": "实机浏览器验证 R6 61引/24例、ZCode 230k/200k ⚠口径待查与 DSH 入250k/出68k。",
-          "status": "已验证"
-        }
+        "【QA-01 / QA-02 / QA-11】新增 submit_review_report 与审稿结论审计表；拒绝普通消息回传，放宽结论必填覆写理由，已回传审核群自动封存并支持多报告合并与追加更正。",
+        "【QA-03 / QA-04】任务完成前校验权限、摘要、产物存在与前置依赖，落盘 SHA-256 指纹并在变更时告警；多人审核启用个人目录与 6 通道盲审隔离墙。",
+        "【QA-05 ~ QA-09】阶段/版本变更留档与审核锚点同步；显式路由胶囊；重启恢复清单；fyi/ack 防误唤醒；耗时拆分、告警折叠与中文故障诊断。",
+        "【QA-10 / QA-12】解除目录扫描限制支持 PDF/CSV/图片/ZIP 预览下载；通用化路径点击；动态交付总览卡、历史分页检索与看板归档。",
+        "【QA-13 ~ QA-17】拆分上下文窗口与单轮 Token 口径；展示配置来源；待审方法论附相近规则对照与撤回；文献双视图与人工接管回查记录。"
       ]
     },
     {
       "version": "v0.6.1.0",
       "date": "2026-12-27",
-      "title": "群组切换重构 · DSH 原生凭据与流式接入 · 跨项目批判方法论",
+      "title": "群组切换重构、DSH 接入与批判方法论",
       "issues_fixed": 4,
-      "user_request": "审核群应像群组切换而非换项目，建群后先提要求再唤醒；修复 DSH 构建问题；建立跨项目共享、精炼更新且带批判思维的方法论记忆；进一步优化 UI 简洁度。",
-      "summary": "修复 DeepSeek Harness headless 凭据库禁用与流式解析缺失（实机 ping 在线 5.0s），重构审核群为项目内群组切换且默认先建群提要求再唤醒，落地三层共享精炼方法论与历史归档，并精简统一顶栏与通道 UI 架构。",
-      "issue_ids": [
-        "I-42",
-        "I-46",
-        "I-47",
-        "I-48"
-      ],
+      "summary": "修复 DSH headless 凭据禁用并接入 NDJSON 流式解析，重构审核群为项目内无刷新群组切换，上线三赛道批判方法论库并精简统一顶栏。",
+      "issue_ids": ["I-42", "I-46", "I-47", "I-48"],
       "highlights": [
-        "【I-42 · 已实机】修复 DeepSeek Harness（DSH）headless 模式缺少 credentials 插件导致 MISSING_CREDENTIAL：在临时 overlay 启用官方 @deepseek-ai/dsh-credentials-local，零密钥搬运；增加 --json NDJSON 解析器（stream_parser.parse_dsh_line）接入成员工作台，解析模型级 reasoningEfforts 并解锁前端思考强度选择。实机 live_ping 返回「在线」（exit_code=0, 5.0s）。",
-        "【I-46 · 已验证】审核群改为项目内「群组」切换，不再混入顶部项目下拉；切换群组无缝无刷新（保留分群草稿）；POST /api/reviews 默认 auto_wake=false，弹窗默认「建群并进入（先提要求）」，入群补充吩咐后再唤醒主审。",
-        "【I-47 · 已验证】新增三层批判方法论记忆：Layer 1 共享精炼方法论（playbook_items，分 research/review/common，每赛道限 15 条、单轮预算 ≤2800 字，强提示非教条须独立核验适用边界）、Layer 2 历史归档（playbook_history + PLAYBOOK_ARCHIVE.md，日常不注入）、Layer 3 项目隔离记忆 + 按需 search_past_projects（审核群自动屏蔽父项目）。新增 MCP 工具 read_playbook / propose_method / search_past_projects 及「记忆与方法 → 共享方法论」管理 UI（含待审提议、一键批准/编辑自动归档/恢复）。",
-        "【I-48 · 已验证】精简 UI 架构：合并双层顶栏为单层 50px 统一顶栏 + 按需单行阶段提示条；左栏重构为「项目 → 群组 → 导航 → 成员」清晰层级；保留深浅色主题、5 条可拖动分割线与独立审核紫色视觉区分。"
-      ],
-      "records": [
-        {
-          "id": "I-42",
-          "title": "DeepSeek Harness headless 凭据缺失与流式解析",
-          "evidence": "dsh --profile headless --dump-config 显示 credentials 插件 disabled: true，导致 opencode-go 报 MISSING_CREDENTIAL；原调用未加 --json 且前端锁死 mmEffort。",
-          "change": "overlay 启用 credentials 插件、仅检测 refs 键名存在性、解析 per-model reasoningEfforts、启用 --json NDJSON 实时解析并解锁 mmEffort。",
-          "check": "16 项单测通过；实机 live_ping(dsh) exit_code=0, response='在线', 5.0s。",
-          "status": "已验证"
-        },
-        {
-          "id": "I-46",
-          "title": "审核群混入项目切换且建群即自动唤醒",
-          "evidence": "原 #projectSelect 混合展示 review-* 子群，switchRoom() 整页 reload，POST /api/reviews 无条件发消息立即叫醒主审。",
-          "change": "项目下拉仅展示顶层课题；左栏新增「群组」通道无缝无刷新切换；auto_wake 默认 false，允许空 brief 先建群入群吩咐。",
-          "check": "单测覆盖空 brief 不自动派单；实机浏览器核验通过。",
-          "status": "已验证"
-        },
-        {
-          "id": "I-47",
-          "title": "跨项目经验无法共享沉淀或易污染日常记忆",
-          "evidence": "审稿与科研角色切换项目时缺少抽象可迁移的方法论层，直接共享原始工作记录会导致记忆错乱。",
-          "change": "新增 playbook_items / playbook_history、三层批判提示注入（硬上限）、MCP read_playbook / propose_method / search_past_projects 及 UI 审批归档面板。",
-          "check": "单测覆盖待审隔离、批判边界注入、编辑自动归档、审核群屏蔽父项目检索。",
-          "status": "已验证"
-        },
-        {
-          "id": "I-48",
-          "title": "双层顶栏冗余与导航层级不够简洁",
-          "evidence": "topbar + goal-strip 叠高挤压群聊阅读区，审核入口与群组结构分散。",
-          "change": "合并为单层 50px 顶栏 + 轻量阶段条，左栏按项目/群组/导航/成员重构，统一视觉层级。",
-          "check": "JS 语法、CSS 检查与宽屏深浅色浏览器截图核验通过。",
-          "status": "已验证"
-        }
+        "【I-42】临时 overlay 启用 DSH 凭据插件，新增 NDJSON 流解析并解锁模型级思考强度。",
+        "【I-46】审核群移入项目内群组通道无缝切换，默认建群后先补充要求再唤醒。",
+        "【I-47】新增 playbook_items / playbook_history（科研/审核/通用，上限与批判边界，旧版归档）与按需历史检索。",
+        "【I-48】合并双层顶栏为单层 50px 顶栏，优化左栏结构与视口空间。"
       ]
     },
     {
       "version": "v0.6.0.0",
       "date": "2026-12-27",
-      "title": "长期目标与独立审核",
+      "title": "长期目标保护、独立审核与新引擎适配",
       "issues_fixed": 8,
-      "summary": "新增 12 项备案，其中 8 项当期验证、2 项于后续版本闭环（I-42 于 v6.1，I-45 于 v7.0/v8.0），余 2 项（I-43、I-44）依赖外部凭据/校园网环境保留待验。",
-      "issue_ids": [
-        "I-34",
-        "I-35",
-        "I-36",
-        "I-37",
-        "I-38",
-        "I-39",
-        "I-40",
-        "I-41",
-        "I-42",
-        "I-43",
-        "I-44",
-        "I-45"
-      ],
+      "summary": "实现长期目标独立持久化、按轮独立审核群、精确跳过判定与最长前缀 @ 解析，并新增 Codex · OpenCode Go 引擎支持（I-43/I-44 保留待外部环境验证）。",
+      "issue_ids": ["I-34", "I-35", "I-36", "I-37", "I-38", "I-39", "I-40", "I-41", "I-42", "I-43", "I-44", "I-45"],
       "highlights": [
-        "I-34 · 长期目标被分工覆盖（已验证） 长期目标单独持久化，PI 修改时记账并隔离旧队列，拆分只调整阶段。",
-        "I-35 · 审核继承作者讨论（已验证） 按轮建立审核群与工作目录，成员、广播、收件箱、会话、摘要和 MCP 路由分群。",
-        "I-36 · 交付和独立审查混淆（已验证） 关联任务独立显示审核结论，PI 选择一条报告回传，不代替作者修订或自动验收。",
-        "I-37 · 误跳过和丢单（已验证） 不同触发消息独立排队，检查显式引用、同卡交接或已成功注入。失败时保留再次调度的机会。 独立 CLI 探测不再复位运行和排队单。",
-        "I-38 · 确认重复与插话误投（已验证） 问题状态和确认回复在同一事务提交，只向指定运行成员注入。",
-        "I-39 · 角色会话和摘要混用（已验证） 交接按项目、成员和轮次读取，变更模型、角色、职责或权限后清理会话。",
-        "I-40 · 同名前缀误唤醒（已验证） 按最长完整名字解析后再筛选群组和启用状态。",
-        "I-41 · Codex 启动参数失配（已验证） 使用配置覆盖传思考强度，长提示经标准输入传递，补充本地 CLI 发现路径。",
-        "I-42 · DeepSeek Harness 桌面与命令行模型不一致（已验证 · v6.1） 逐次读取桌面模型插件，用临时覆盖文件传入 headless，结束后清理。",
-        "I-43 · Codex Go 路由与模型更新（待实机） 独立引擎显式选择 Go Responses 和模型目录，不写原配置。失效的固定选项报错。",
-        "I-44 · 研究浏览器误操作与人工接管（待实机） 项目与角色绑定标签，拒绝抢占。新增悬停、遮挡检查、滚动后重算和接管时优先定位原页。",
-        "I-45 · 界面缺少持续目标和审核入口（已验证 · v7.0/v8.0） 长期目标栏、阶段任务、任务卡独审状态、职责模板、工作记录明细和分群草稿。"
-      ],
-      "records": [
-        {
-          "id": "I-34",
-          "title": "长期目标被分工覆盖",
-          "evidence": "群聊 #8、#36、#94、#144、#163 的分工逐次替换 current_mission。",
-          "change": "长期目标单独持久化，PI 修改时记账并隔离旧队列，拆分只调整阶段。",
-          "check": "目标变更及分工回归",
-          "status": "已验证"
-        },
-        {
-          "id": "I-35",
-          "title": "审核继承作者讨论",
-          "evidence": "T-018 与研究成员共用消息、工作记录和旧会话。",
-          "change": "按轮建立审核群与工作目录，成员、广播、收件箱、会话、摘要和 MCP 路由分群。",
-          "check": "两个审核群及一次跨群拒绝测试",
-          "status": "已验证"
-        },
-        {
-          "id": "I-36",
-          "title": "交付和独立审查混淆",
-          "evidence": "T-026 及 #172、#173 记录作者自查完成，待 PI 安排独立复审。",
-          "change": "关联任务独立显示审核结论，PI 选择一条报告回传，不代替作者修订或自动验收。",
-          "check": "数据库副本完成送审、回传、重复回传拦截",
-          "status": "已验证"
-        },
-        {
-          "id": "I-37",
-          "title": "误跳过和丢单",
-          "evidence": "执行单 #78 因消息 #170 被跳过。#170 处理的是 T-024，#169 对应 T-025。旧代码还会覆盖同成员排队提示。",
-          "change": "不同触发消息独立排队，检查显式引用、同卡交接或已成功注入。失败时保留再次调度的机会。 独立 CLI 探测不再复位运行和排队单。",
-          "check": "两条不同触发消息、明确引用跳过、成员互斥、独立探测后队列保留",
-          "status": "已验证"
-        },
-        {
-          "id": "I-38",
-          "title": "确认重复与插话误投",
-          "evidence": "群聊 #109、#110 连续确认，普通排队消息也能被 MCP 读成插话。",
-          "change": "问题状态和确认回复在同一事务提交，只向指定运行成员注入。",
-          "check": "重复确认只有一条回复，排队消息不被注入",
-          "status": "已验证"
-        },
-        {
-          "id": "I-39",
-          "title": "角色会话和摘要混用",
-          "evidence": "旧交接摘要写入项目公共字段，换职责仍可能续用同一会话。",
-          "change": "交接按项目、成员和轮次读取，变更模型、角色、职责或权限后清理会话。",
-          "check": "跨角色读取、变更职责清理",
-          "status": "已验证"
-        },
-        {
-          "id": "I-40",
-          "title": "同名前缀误唤醒",
-          "evidence": "@antigravity-3499 同时匹配基础角色，停用的 @Codex Go 可能叫醒 Codex。",
-          "change": "按最长完整名字解析后再筛选群组和启用状态。",
-          "check": "审核角色与停用角色前缀回归",
-          "status": "已验证"
-        },
-        {
-          "id": "I-41",
-          "title": "Codex 启动参数失配",
-          "evidence": "本机 codex-cli 0.164.0-alpha.11.1 的 exec 与 resume 拒绝 --effort。",
-          "change": "使用配置覆盖传思考强度，长提示经标准输入传递，补充本地 CLI 发现路径。",
-          "check": "原参数返回 2，修订后命令行帮助检查返回 0",
-          "status": "已验证"
-        },
-        {
-          "id": "I-42",
-          "title": "DeepSeek Harness 桌面与命令行模型不一致",
-          "evidence": "headless 模板默认 deepseek-flash，桌面为 opencode-go/deepseek-v4.1-flash。",
-          "change": "逐次读取桌面模型插件，用临时覆盖文件传入 headless，结束后清理。",
-          "check": "v6.1 启用 credentials 后实机 live_ping 返回「在线」(5.0s)。",
-          "status": "已验证(v6.1)"
-        },
-        {
-          "id": "I-43",
-          "title": "Codex Go 路由与模型更新",
-          "evidence": "Codex 当前供应商与 OpenCode Go 配置可同时存在。",
-          "change": "独立引擎显式选择 Go Responses 和模型目录，不写原配置。失效的固定选项报错。",
-          "check": "读到 18 个模型，动态重读、参数与模拟回传通过；待本机配置 OPENCODE_API_KEY 后实测。",
-          "status": "待实机"
-        },
-        {
-          "id": "I-44",
-          "title": "研究浏览器误操作与人工接管",
-          "evidence": "群聊 #89、#107、#114 至 #116 涉及 PDF、机构选择和验证。原接管操作可能重新导航。",
-          "change": "项目与角色绑定标签，拒绝抢占。新增悬停、遮挡检查、滚动后重算和接管时优先定位原页。",
-          "check": "页面验证拦截和标签互斥单测通过，待实际校园网机构登录及下载复测。",
-          "status": "待实机"
-        },
-        {
-          "id": "I-45",
-          "title": "界面缺少持续目标和审核入口",
-          "evidence": "#30、#34、#94 追问进展，#140、#163 要求回到核心研究问题。",
-          "change": "长期目标栏、阶段任务、任务卡独审状态、职责模板、工作记录明细和分群草稿。",
-          "check": "v7.0/v8.0 实机浏览器 1440×900 深浅色主题与审·T-026 顶栏防重叠全量验收通过。",
-          "status": "已验证(v7.0/v8.0)"
-        }
+        "【I-34 ~ I-41】长期目标防覆盖、按轮审核隔离、交付与审稿结论解耦、精确队列跳过、确认事务化、会话按角色隔离、最长前缀解析与 Codex 参数适配。",
+        "【I-43 · 待外网】Codex · OpenCode Go 独立路由与动态目录读取（需本机配置对应环境变量后实测）。",
+        "【I-44 · 待外网】浏览器标签绑定防抢占、悬停/遮挡校验与人工接管定位原页（需真实机构登录环境复测）。"
       ]
     },
     {
       "version": "v0.5.0.0",
       "date": "2026-12-26",
-      "title": "防卡死与并发免疫 · 网页真交互 · 默认中途插话 · 人话成员工作台",
+      "title": "并发免疫、看门狗、网页交互升级与成员工作台",
       "issues_fixed": 11,
-      "user_request": "解决内置浏览器操作屏幕不好、Antigravity 卡死不动不汇报、中途插话变成排队、技术日志不可读等痛点，并补齐各版本更新与问题统计日志；排查修复 ZCode 在平台内无法工作的问题。",
-      "summary": "针对真实高强度综述调研期间暴露的 Antigravity 静默卡死、双进程并发冲突、WoS 下拉框操作失灵、插话默认排队以及日志不可读五大核心痛点进行底层重构。",
+      "summary": "根治多实例并发冲突与静默挂死，升级 CDP 真实鼠标与 Shadow DOM/iframe 交互，上线默认中途插话与对话式成员工作台。",
+      "issue_ids": ["I-07", "I-08", "I-09", "I-14", "I-15", "I-16", "I-21", "I-22", "I-23", "I-32", "I-33"],
       "highlights": [
-        "【根治并发撞车】修复 Windows 下 SO_REUSEADDR 允许双开 server.py 并发抢单的致命缺陷：启用 OS 命名互斥锁 + SO_EXCLUSIVEADDRUSE + SQLite 原子抢单锁，杜绝同成员双任务冲突（修复 Codex thread-store conflict 与 Antigravity 会话相撞）。",
-        "【防卡死看门狗】定位并根治 Antigravity 输出最终回复后因残留后台子任务静默挂起 1 小时的问题（job #47 案发根因）：新增回复后静默自动回收守卫 + 全引擎静默心跳看门狗（静默 ≥120s 变橙色「疑似卡住」，静默 ≥480s 自动终止释放队列），并支持一键「⚡ 打断并重试」。",
-        "【网页真交互升级】重写共享研究浏览器快照与交互引擎：穿透 Shadow DOM 与同源 iframe、索引 ARIA/Angular 自定义下拉框，全面改用真实 CDP 硬件鼠标点击（Input.dispatchMouseEvent），新增 browser_select / browser_wait / browser_press_key / browser_back / browser_screenshot / browser_click_xy / browser_tabs；启动加 --disable-popup-blocking 并自动解包 IEEE stamp.jsp 真实 PDF 流。",
-        "【默认中途插话】发给正在执行中的成员时自动亮起「⚡ 立即插话」（默认选中，立刻打断同会话重启）、可选「📥 温和注入」（MCP 侧信道下一次调工具立刻送达）或「⏳ 排到本轮后」。",
-        "【👁 成员工作台（人话视图）】彻底重构原「实时执行流」为面向使用者的对话式成员工作台：顶部问答卡一眼看清「现在干嘛 / 做完了没 / 为什么还没汇报 / 产出文件在哪（点击直接预览）」，低层工具步骤折叠成中文胶囊，完整 Markdown 叙述直出，技术日志退居次级开关。",
-        "【版本与问题台账】补全 v1.0 → v5.0 全部版本迭代记录、33 项问题分类统计，并在平台左上角新增可点击的 v5.0 日志弹窗。",
-        "【修复 ZCode 旧会话锁死过期供应商 (v5.0.1)】修复 ZCode 在切换供应商（如 opencode-go-responses → opencode-go-chat）后因 --resume 沿用旧会话被锁死在已过期供应商的问题：改配供应商/模型时自动清空旧会话并恢复健康状态，调度器遇 403/订阅报错自动丢弃旧会话按新供应商重试一次。"
-      ],
-      "issue_ids": [
-        "I-07",
-        "I-08",
-        "I-09",
-        "I-14",
-        "I-15",
-        "I-16",
-        "I-21",
-        "I-22",
-        "I-23",
-        "I-32",
-        "I-33"
+        "【I-07 ~ I-09】OS 互斥锁 + SQLite 原子抢单锁，后台子任务静默回收守卫与全引擎心跳看门狗（120s/480s）。",
+        "【I-14 ~ I-16】穿透 Shadow DOM/iframe、真实鼠标事件、自定义下拉框、多工具扩展与弹窗 PDF 流解包。",
+        "【I-21 ~ I-23 / I-32 / I-33】默认中途插话、成员工作台、内联版本弹窗与 ZCode 切供应商旧会话自动重置。"
       ]
     },
     {
       "version": "v0.4.0.0",
       "date": "2026-12-25",
-      "title": "多标签浏览器隔离 · 共享工作记录 · 可拖动分区 · ZCode 模型修复",
+      "title": "多标签隔离、共享工作记录与可拖动分区",
       "issues_fixed": 7,
-      "user_request": "优化各分区窗口尺寸拖动；修复内置浏览器抢页及团队协作手忙脚乱的问题；修复 ZCode 模型下拉为空的配置故障。",
-      "summary": "解决多 Agent 协作手忙脚乱、浏览器互相抢页、CORS 下载报错、分区不可调及 ZCode 供应商模型下拉为空等问题。",
+      "summary": "实现成员独立标签页与 Cookie 直连下载、Lead 优先防抢答路由、共享工作记录、5 条可拖动分割线并修复 ZCode 模型目录合并。",
+      "issue_ids": ["I-05", "I-06", "I-12", "I-13", "I-20", "I-28", "I-31"],
       "highlights": [
-        "【多标签浏览器与零 CORS 下载】为每位成员分配独立 Chrome 标签页（全员共享同一机构登录 Cookie 互不抢页），加跨进程浏览器启动锁；下载改用 CDP Storage.getCookies + urllib 绕过页面 CORS 限制并拦截 HTML 登录页误下。",
-        "【防手忙脚乱协作机制】新增 Lead 优先防抢答路由（prefer_lead_on_multi）、排队任务自动合并去重、已回复过期单自动跳过，以及订阅/额度故障自动熔断（auth_error 自动暂停派单）。",
-        "【共享工作记忆与职责边界】新增 08_WORKLOG.md 团队共享工作记录（log_work / read_worklog）及成员专属「角色职责边界（role_duty）」，每次唤醒自动注入防越界。",
-        "【5 条可拖动分割线】左右侧栏、输入框高度、子视图栏均支持流畅拖动与双击还原并持久化，新增右侧栏「↔」一键加宽及 PDF iframe 拖动穿透保护。",
-        "【修复 ZCode 模型列表】合并 modelOrder + personalModelIds + zcode-builtin.json 内置模型目录，修复 opencode-go-chat / zai-api 模型下拉为空问题。"
-      ],
-      "issue_ids": [
-        "I-05",
-        "I-06",
-        "I-12",
-        "I-13",
-        "I-20",
-        "I-28",
-        "I-31"
+        "【I-12 / I-13】每成员独立标签页（共享登录态）与跨进程启动锁；CDP Cookie 直连下载消除 CORS。",
+        "【I-05 / I-06 / I-20 / I-28 / I-31】Lead 优先路由、队列去重、鉴权异常熔断、08_WORKLOG.md、可拖动分割线与 ZCode 模型合并。"
       ]
     },
     {
       "version": "v0.3.0.0",
       "date": "2026-12-24",
-      "title": "共享研究浏览器 · 中途问 PI 挂起 · PDF 内联预览与文献库",
+      "title": "共享研究浏览器、交互挂起与 PDF 预览",
       "issues_fixed": 5,
-      "user_request": "补齐支持登录机构的内置共享浏览器以便调研文献；支持 Agent 执行中途遇到需要 PI 回答或登录的情况能停下来交互等待。",
-      "summary": "补齐科研查新与文献获取基础设施：让 Agent 拥有共享登录态浏览器、遇歧义/登录能随时中途请示 PI，并可在平台内直接读 PDF。",
+      "summary": "上线纯标准库 Chrome CDP 共享研究浏览器、ask_pi 挂起提醒续跑、原生 PDF 内联预览及上下文 Token 预警。",
+      "issue_ids": ["I-04", "I-10", "I-11", "I-19", "I-27"],
       "highlights": [
-        "【共享研究浏览器（Chrome CDP）】纯标准库 RFC 6455 WebSocket 驱动独立干净 Chrome 配置（platform/browser_profile），PI 登录一次机构账号后全员共用，自动归档 PDF 至项目 pdfs/ 目录。",
-        "【中途请示与登录挂起】升级 ask_pi 与新增 browser_request_human：支持短阻塞等待即时回复，超时优雅挂起并在群聊置顶提醒卡 + 桌面弹窗与提示音，PI 点击「我已登录/确认」后同会话自动续跑。",
-        "【文献库与 PDF 内联预览】新增「📚 文献库」视图（读取 11_文献工作索引.csv 与新下载 PDF）与右侧栏原生 PDF 内联流式预览（/api/file/raw）。",
-        "【流式解析与上下文预警】修复 Antigravity tool_info.parameters 真实工具名解析、补齐 Codex --effort 参数、新增上下文 Token 预警与「压缩换新」交接摘要功能。"
-      ],
-      "issue_ids": [
-        "I-04",
-        "I-10",
-        "I-11",
-        "I-19",
-        "I-27"
+        "【I-10 / I-11 / I-19】共享浏览器配置、文献索引与 PDF 内联预览、人工确认/登录挂起与桌面提醒。",
+        "【I-04 / I-27】修复流式工具名解析、补齐思考强度参数并增加上下文预警与压缩换新。"
       ]
     },
     {
       "version": "v0.2.0.0",
       "date": "2026-12-22",
-      "title": "Kairoden Lab 架构前身统一整合 · 动态多成员分身 · 精准多选 @ · 全权限对标",
+      "title": "统一平台整合、动态成员分身与精准多选 @",
       "issues_fixed": 5,
-      "user_request": "将桌面科研协作平台与原有研究院整合成一个清爽平台并整理旧杂项；支持同引擎自由命名建多个成员分身并共享项目记忆；支持精准多选 @；对标开源项目开放全权限并打磨交互。",
-      "summary": "将零散项目统一整合至 <legacy-workspace>，解耦引擎与成员模型，对标主流开源多 Agent 工作台重构三栏体验。",
+      "summary": "整合为多项目工作台，解耦引擎与成员模型支持克隆分身、精准多选 @、引用回复、原生全权限预设与终端接续。",
+      "issue_ids": ["I-03", "I-18", "I-25", "I-26", "I-30"],
       "highlights": [
-        "【平台统一整合】将原有 EMC 团队工具与研究院目录统一收口至 <repo-root>，支持多项目隔离切换与一键双脚本启停。",
-        "【引擎与成员彻底解耦】支持同一引擎创建/克隆任意多个自定义命名成员（如 Antigravity-Helium 与 审稿员-Neon），各自独立模型/思考强度/会话，同时 100% 共享项目群聊与记忆。",
-        "【精准多选 @ 与引用回复】升级 recipients_json 支持多选任意 1~N 名成员并行或指定唤醒，支持消息引用回复与跳转高亮。",
-        "【对标原生客户端全权限】默认开放 Codex danger-full-access、Antigravity Turbo（auto + skip permissions）与 ZCode Yolo 模式，并修复 Antigravity 带档位后缀模型与 --effort 参数冲突。",
-        "【实时执行流与原生终端】上线实时解析 CLI 执行步骤流，并支持一键弹出对应成员的原生本地 CLI 终端接续会话。"
-      ],
-      "issue_ids": [
-        "I-03",
-        "I-18",
-        "I-25",
-        "I-26",
-        "I-30"
+        "【I-25 / I-26 / I-30】统一项目结构、动态成员配置、多选 @ 与消息引用回复。",
+        "【I-03 / I-18】全权限默认预设、后缀模型参数防冲突、实时执行流与原生终端打开。"
       ]
     },
     {
       "version": "v0.1.0.0",
       "date": "2026-12-20",
-      "title": "Kairoden Lab 多 Agent 群聊协作平台初版（MVP → 可用版）",
+      "title": "多 Agent 群聊协作初版",
       "issues_fixed": 5,
-      "user_request": "让 Antigravity、Codex、ZCode 在类似工作群的统一平台上协作并可指定主责负责人自动分工，避免多窗口跳来跳去与重开失忆；随后解决停服、乱码、模型设置、Markdown 渲染、日志堆积与角色防偏差问题。",
-      "summary": "打通 Antigravity、Codex、ZCode 三方本地 CLI 的共享 SQLite + MCP 协作群聊，解决多窗口切换繁琐与记忆割裂问题。",
+      "summary": "构建基于 SQLite WAL + MCP 的多引擎本地群聊协作工作台，配套 Markdown 镜像、调度器、渲染器与日志轮转。",
+      "issue_ids": ["I-01", "I-02", "I-17", "I-24", "I-29"],
       "highlights": [
-        "【统一群聊与 Lead 分工】建立本地 HTTP 群聊工作台 + 共享 MCP 服务（emc-team），支持指定 Lead 主责自动拆解分工（delegate_plan）、文件咨询锁（lock_path）与任务看板。",
-        "【会话与外置共享记忆持久化】SQLite WAL 持久保存全部聊天记录、任务、决策与会话 ID，自动镜像同步至 team_hub/*.md 兼容 Obsidian；重启平台不断上下文。",
-        "【Markdown 渲染与日志治理】上线完整 GFM Markdown 渲染（表格/代码块/可点击文件路径）及日志自动截断轮转策略，防止日志无限堆积。",
-        "【自然同事预设与防偏差纪律】加入「自然同事·说人话」角色预设与语音错别字防脑补规则，解决初期汇报怪异与胡乱脑补问题。",
-        "【模型配置与优雅停服】补齐三方 CLI 模型与思考强度设置面板、UTF-8 编码修正及网页一键安全关闭（/api/shutdown）。"
-      ],
-      "issue_ids": [
-        "I-01",
-        "I-02",
-        "I-17",
-        "I-24",
-        "I-29"
+        "【I-01 / I-02 / I-24】SQLite WAL 持久化、UTF-8 编码、安全停服与多引擎 CLI 调度器。",
+        "【I-17 / I-29】GFM Markdown 渲染、日志自动截断轮转与自然沟通预设。"
       ]
     }
   ]

@@ -126,7 +126,7 @@ def _github_get_json(url: str, timeout: int = 12) -> Any:
         url,
         headers={
             "Accept": "application/vnd.github+json",
-            "User-Agent": "Kairoden-Lab/0.8.1.0",
+            "User-Agent": "Kairoden-Lab/0.8.1.1",
         },
         method="GET",
     )
@@ -134,12 +134,76 @@ def _github_get_json(url: str, timeout: int = 12) -> Any:
         return json.loads(resp.read().decode("utf-8", errors="replace"))
 
 
+def _check_via_git_remote(
+    current_version: str,
+    target_repo: str,
+    info: dict[str, Any],
+    platform_dir: Path | None = None,
+    api_reason: str = "",
+) -> dict[str, Any] | None:
+    """Fallback using `git ls-remote --tags --heads` (no 60 req/hr API rate limit, works on private repos)."""
+    if not info.get("git_installed"):
+        return None
+    cwd = platform_dir or HERE
+    remote_target = info["remote_url"] if info.get("is_git_repo") and info.get("remote_url") else f"https://github.com/{target_repo}.git"
+    rc, out, _ = _run_git(["ls-remote", "--tags", "--heads", remote_target], cwd, timeout=18)
+    if rc != 0 or not out:
+        return None
+
+    tag_names: list[str] = []
+    head_sha = ""
+    branch = info.get("branch") or "main"
+    branch_ref = f"refs/heads/{branch}"
+    for line in out.splitlines():
+        parts = line.strip().split("\t")
+        if len(parts) != 2:
+            continue
+        sha, ref = parts[0].strip(), parts[1].strip()
+        if ref == branch_ref:
+            head_sha = sha[:7]
+        elif ref.startswith("refs/tags/") and not ref.endswith("^{}"):
+            tname = ref[len("refs/tags/"):].strip()
+            if re.match(r"^v?\d+\.\d+", tname, re.I):
+                tag_names.append(tname.lstrip("vV"))
+
+    latest_ver = max(tag_names, key=parse_semver) if tag_names else ""
+    has_tag_update = bool(latest_ver) and parse_semver(latest_ver) > parse_semver(current_version)
+    local_commit = (info.get("commit") or "")[:7]
+    has_branch_update = bool(head_sha and local_commit and head_sha != local_commit and not has_tag_update)
+    has_update = has_tag_update or has_branch_update
+
+    if has_tag_update:
+        note = f"发现新版本标签 v{latest_ver}（经 Git 远程检测）。"
+    elif has_branch_update:
+        note = f"当前分支 {branch} 发现新提交（本地 {local_commit} → 远程 {head_sha}）。"
+    else:
+        note = f"当前已是最新版本（v{current_version}，经 Git 远程校验）。"
+    if api_reason:
+        note += f" [API 回退：{api_reason}]"
+
+    return {
+        "ok": True,
+        "has_update": has_update,
+        "current_version": current_version,
+        "latest_version": latest_ver or current_version,
+        "remote_commit": head_sha,
+        "repo": target_repo,
+        "source": "git-ls-remote",
+        "release_notes": "",
+        "release_url": f"https://github.com/{target_repo}/tags",
+        "published_at": "",
+        "can_git_update": bool(info.get("is_git_repo") and info.get("remote_url") and not info.get("dirty")),
+        "git": info,
+        "note": note,
+    }
+
+
 def check_for_updates(
     current_version: str,
     repo: str = "",
     platform_dir: Path | None = None,
 ) -> dict[str, Any]:
-    """Query GitHub Releases (falling back to Tags) with zero server infrastructure."""
+    """Query GitHub Releases (falling back to Tags API, then native `git ls-remote`)."""
     info = get_local_git_info(platform_dir)
     target_repo = parse_github_repo(repo) or info["effective_repo"]
     if not target_repo:
@@ -155,6 +219,7 @@ def check_for_updates(
     release_url = f"https://github.com/{target_repo}/releases"
     published_at = ""
     source = "releases"
+    api_err = ""
 
     try:
         rel = _github_get_json(f"https://api.github.com/repos/{target_repo}/releases/latest")
@@ -164,7 +229,6 @@ def check_for_updates(
         published_at = str(rel.get("published_at") or "")
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
-            # No formal Release yet (or private repo without auth) -> try public tags
             try:
                 tags = _github_get_json(f"https://api.github.com/repos/{target_repo}/tags?per_page=15")
                 if isinstance(tags, list) and tags:
@@ -183,23 +247,27 @@ def check_for_updates(
                         "note": "远程仓库尚无 Release 或版本标签。",
                     }
             except urllib.error.HTTPError as exc2:
-                if exc2.code == 404:
-                    return {
-                        "ok": False,
-                        "current_version": current_version,
-                        "repo": target_repo,
-                        "git": info,
-                        "error": f"无法访问 GitHub 仓库 {target_repo}（若为私有仓库，本地 `git pull` 仍可正常更新，公开后即可在线检测 Release）",
-                    }
-                return {"ok": False, "current_version": current_version, "repo": target_repo, "git": info, "error": f"GitHub API HTTP {exc2.code}"}
+                api_err = f"HTTP {exc2.code}"
             except Exception as exc2:
-                return {"ok": False, "current_version": current_version, "repo": target_repo, "git": info, "error": f"连接 GitHub 失败：{exc2}"}
+                api_err = str(exc2)
         elif exc.code == 403:
-            return {"ok": False, "current_version": current_version, "repo": target_repo, "git": info, "error": "GitHub 匿名 API 请求频率暂达上限，请稍后再试或直接使用本地 Git 更新"}
+            api_err = "GitHub 匿名 API 限频 (HTTP 403)"
         else:
-            return {"ok": False, "current_version": current_version, "repo": target_repo, "git": info, "error": f"GitHub API 返回 HTTP {exc.code}"}
+            api_err = f"GitHub API HTTP {exc.code}"
     except Exception as exc:
-        return {"ok": False, "current_version": current_version, "repo": target_repo, "git": info, "error": f"无法连接 GitHub：{exc}"}
+        api_err = str(exc)
+
+    if api_err:
+        fb = _check_via_git_remote(current_version, target_repo, info, platform_dir=platform_dir, api_reason=api_err)
+        if fb is not None:
+            return fb
+        return {
+            "ok": False,
+            "current_version": current_version,
+            "repo": target_repo,
+            "git": info,
+            "error": f"检查远程更新失败：{api_err}（可直接使用本地 Git 拉取更新）",
+        }
 
     has_update = bool(latest_ver) and parse_semver(latest_ver) > parse_semver(current_version)
     return {

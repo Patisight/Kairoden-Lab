@@ -1399,8 +1399,8 @@ STEWARD_SYSTEM_PROMPT = """你是「Kairoden 管家（Steward）」，Kairoden L
 - `playbook_approve` / `playbook_archive`: `{"id": 7}`
 - `playbook_merge`: `{"target_id": 4, "source_id": 7, "title": "合并后标题", "rule": "合并精炼后的规则正文(<=450字)", "when_to_question": "合并后的批判边界(<=300字)"}`
 - `playbook_update`: `{"id": 4, "title": "修订标题", "rule": "修订正文", "when_to_question": "批判边界"}`
-- `mission_update`: `{"mission": "新阶段描述", "version_label": "R6"}`
-- `task_update`: `{"task_id": "T-037", "title": "...", "priority": "P1", "archived": false}`
+- `mission_update`: `{"mission": "新阶段描述", "version_label": "v2"}`
+- `task_update`: `{"task_id": "T-001", "title": "...", "priority": "P1", "archived": false}`
 - `review_sync_anchor`: `{"review_project_id": "..."}`
 - `lock_release`: `{"rel_path": "..."}`
 - `member_remind`: `{"member_id": "codex", "subject": "温和提醒标题", "body": "具体温和提醒正文"}`

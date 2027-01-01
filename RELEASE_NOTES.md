@@ -1,41 +1,44 @@
-# Kairoden Lab v0.8.1.0
+# Kairoden Lab v0.8.1.1
 
-First public-ready Pre-1.0 release of **Kairoden Lab** — a zero-dependency, local-first multi-agent research collaboration workbench built on Python 3.11+ stdlib, SQLite WAL, vanilla HTML/CSS/JS, Chrome/Edge CDP, and MCP.
+Zero-dependency, local-first multi-agent research collaboration workbench built with Python 3.11+ stdlib, SQLite WAL, vanilla HTML/CSS/JS, Chrome/Edge CDP, and MCP.
 
-## English
+## What Changed in v0.8.1.1
 
-### Highlights
-- **Rebranded to Kairoden Lab**: Clean project identity, `KL` UI branding, `kairoden-lab-v0.8.1.0.zip` clean release archive, `KAIRODEN_*` env vars (with legacy `STARHEAVEN_*` read fallback), and fresh `data/kairoden.db` (existing local `data/starheaven.db` continues seamlessly).
-- **Zero Personal Hardcodes & Tightened Security**: Removed personal paths/names/institution strings (verified by unit tests) and added `data/*.png` / `data/browser_latest.png` to `.gitignore` alongside DBs, logs, secrets, and `browser_profile/`.
-- **Cross-Platform 7-Engine Auto-Discovery**: Added native **OpenCode** (`opencode run --format json`) and **Claude Code** (`claude -p --output-format stream-json`) adapters alongside **Antigravity, Codex, Codex · OpenCode Go, DeepSeek Harness, and ZCode**, with 4-tier binary discovery across Windows, macOS, and Linux.
-- **Zero-Server Remote Updates**: Built-in GitHub Releases/Tags update checker (`updater.py`) with safe `git pull --ff-only` upgrades that preserve ignored local data.
-- **Core Platform Capabilities Included**: Multi-project/group isolation, precise multi-`@` routing, default mid-run interjection, `submit_review_report` blind-review isolation wall, 3-track critical Playbook memory, and embedded **Kairoden Steward** with dual-mode API/DSH routing and 3-tier platform-owned memory.
-- **Bilingual Documentation**: Added [README.en.md](README.en.md) and [CHANGELOG.en.md](CHANGELOG.en.md) paired with Chinese [README.md](README.md) and [CHANGELOG.md](CHANGELOG.md).
+- **Resilient remote update checks (`updater.py`)**: Added automatic `git ls-remote --tags` fallback when the unauthenticated GitHub REST API returns HTTP 403 (rate limit), 404, or a network error, so version checks remain reliable across shared networks and private repositories.
+- **Documentation & metadata hygiene**: Scoped release notes, changelogs, issue ledger entries, code comments, and UI placeholders strictly to Kairoden Lab project functionality, removing off-topic examples and internal narrative.
 
-### Quick Start
-1. Download and extract `kairoden-lab-v0.8.1.0.zip` (or `git clone https://github.com/Patisight/Kairoden-Lab.git`).
-2. Requires Python `3.11+` (`3.13` recommended) and zero `pip install` steps.
+## Current Core Capabilities
+
+- **Cross-Platform 7-Engine Discovery**: Auto-detects **Antigravity, Codex, Codex · OpenCode Go, DeepSeek Harness, OpenCode, Claude Code, and ZCode** plus Chrome/Edge/Chromium across Windows, macOS, and Linux, with manual path overrides in settings and `KAIRODEN_BIN_*` environment variables.
+- **Workspace & Review Isolation**: Multi-project workspaces with seamless group switching (`research` and multi-round `review` groups), structured `submit_review_report` gatekeeping, back-to-back blind review isolation (`≥2` reviewers), and SHA-256 artifact drift checks.
+- **Routing, Control & Observability**: Multi-`@` addressing, Lead vs. parallel routing toggle, `fyi` intent filtering, mid-run interjection (`Interrupt` / `Inject` / `Queue`), stall watchdog, and a human-readable member workbench.
+- **Knowledge & Built-in Steward**: 3-track critical Playbook with versioned archival, plus an embedded dual-mode **Steward** (OpenAI-compatible API or local read-only DSH fallback) featuring 3-tier SQLite-backed memory, rolling compression, deterministic project audits, and approval cards.
+- **Zero-Server Updates**: In-app update check and safe `git pull --ff-only` upgrade (`update.bat` / `./update.sh`) that leaves ignored local data (`data/`, `browser_profile/`) untouched.
+
+## Quick Start
+
+1. Download and extract `kairoden-lab-v0.8.1.1.zip` (or `git clone https://github.com/Patisight/Kairoden-Lab.git`).
+2. Requires Python `3.11+` (`3.13` recommended; no `pip install` needed).
 3. Run `start.bat` (Windows) or `./start.sh` (macOS / Linux), then open `http://127.0.0.1:8787/`.
-
-> **Note**: Earlier internal milestones (`v0.1.0.0 → v0.8.0.0`) are summarized in `CHANGELOG.md` / `CHANGELOG.en.md` and intentionally not published as separate historical release tags.
 
 ---
 
 ## 中文说明
 
-**Kairoden Lab** 首个开源就绪 Pre-1.0 正式版本（`v0.8.1.0`）——基于纯 Python 3.11+ 标准库（零第三方依赖）+ SQLite WAL + 原生 HTML/CSS/JS + Chrome/Edge CDP + MCP 的本地多 Agent 科研协作工作台。
+**Kairoden Lab v0.8.1.1** —— 基于纯 Python 3.11+ 标准库（零第三方依赖）+ SQLite WAL + 原生 HTML/CSS/JS + Chrome/Edge CDP + MCP 的本地多 Agent 协作工作台。
 
-### 本版亮点
-- **全面启用 `Kairoden Lab` 品牌**：统一 UI 标识（`KL`）、`kairoden-lab-v0.8.1.0.zip` 发布包名、`KAIRODEN_*` 环境变量（兼容旧 `STARHEAVEN_*` 读取）；全新安装默认创建 `data/kairoden.db`，已有本地 `data/starheaven.db` 自动平滑兼容不丢数据。
-- **彻底去个人化与防泄密加固**：清理全部个人路径、用户名与机构文案（单测自动校验）；[.gitignore](.gitignore) 补齐 `data/*.png` / `data/browser_latest.png`，严防数据库、密钥、运行截图与浏览器 Cookie 误传。
-- **跨平台 7 引擎自动探测**：新增原生 **OpenCode** 与 **Claude Code** 适配器，联合 **Antigravity、Codex、Codex · OpenCode Go、DeepSeek Harness、ZCode** 支持 Windows / macOS / Linux 四级自动发现与自定义路径覆盖。
-- **零服务器 GitHub 远程更新**：内置 `updater.py` 对接 GitHub Releases/Tags 检测新版，支持安全 `git pull --ff-only` 一键升级且绝不覆盖本地数据。
-- **已内置核心协作能力**：多项目/独立审核群无缝切换、精准多选 `@`、默认中途插话、背对背盲审隔离墙、三赛道批判方法论库，以及双模式「Kairoden 管家（Steward）」三层持久化记忆。
-- **中英双语文档齐备**：同步提供 [README.md](README.md) / [README.en.md](README.en.md) 与 [CHANGELOG.md](CHANGELOG.md) / [CHANGELOG.en.md](CHANGELOG.en.md)。
+### 本版变更（v0.8.1.1）
+- **增强远程更新检测可靠性（`updater.py`）**：当 GitHub 匿名 API 返回 HTTP 403（请求限频）、404 或网络异常时，自动回退至 `git ls-remote --tags origin` 检测远程版本标签，确保共享网络或私有仓库环境下检查更新依然可用。
+- **发布文档与占位文案清理**：将 Release 说明、更新日志、问题台账、代码注释及前端占位示例全面收敛为平台功能本身，移除与项目无关的背景描述与非通用示例。
+
+### 核心能力概览
+- **跨平台 7 引擎自动探测**：支持 Windows / macOS / Linux 自动识别 **Antigravity、Codex、Codex · OpenCode Go、DeepSeek Harness、OpenCode、Claude Code、ZCode** 与 Chrome/Edge/Chromium，支持设置页及 `KAIRODEN_BIN_*` 环境变量覆盖路径。
+- **多项目与独立盲审隔离**：项目与群组无缝切换，内置 `submit_review_report` 结构化审稿门禁、≥2 人背对背盲审隔离墙与产物 SHA-256 指纹变更检测。
+- **精准路由与可观测性**：多选 `@`、主责/并行切换、`fyi` 仅告知防误唤醒、运行中插话（打断/注入/排队）、静默卡死看门狗与成员工作台。
+- **方法论库与内置管家（Steward）**：三赛道精炼方法论（含批判边界与历史归档），以及双模式管家（OpenAI 兼容 API / 本机只读 DSH 兜底）、平台自持三层记忆、滚动压缩、本地巡检与分级批准卡。
+- **零服务器远程更新**：支持网页内检查更新与安全 `git pull --ff-only` 一键升级（`.gitignore` 保护 `data/` 与 `browser_profile/`）。
 
 ### 快速启动
-1. 下载解压 `kairoden-lab-v0.8.1.0.zip`（或 `git clone https://github.com/Patisight/Kairoden-Lab.git`）。
+1. 下载解压 `kairoden-lab-v0.8.1.1.zip`（或 `git clone https://github.com/Patisight/Kairoden-Lab.git`）。
 2. 需要 Python `3.11+`（推荐 `3.13`），无需安装任何第三方 pip 包。
 3. 运行 `start.bat`（Windows）或 `./start.sh`（macOS / Linux），浏览器访问 `http://127.0.0.1:8787/`。
-
-> **说明**：早期内测演进（`v0.1.0.0 → v0.8.0.0`）已完整归档于 `CHANGELOG.md` / `CHANGELOG.en.md`，本次仅发布最新稳定版 `v0.8.1.0` Release，不补发历史旧 tag。

@@ -35,7 +35,7 @@ WEB_DIR = HERE / "web"
 PID_FILE = core_pid = HERE / "data" / "server.pid"
 CHANGELOG_JSON_PATH = HERE / "ISSUES_AND_VERSIONS.json"
 CHANGELOG_MD_PATH = HERE / "CHANGELOG.md"
-PLATFORM_VERSION = "0.8.1.0"
+PLATFORM_VERSION = "0.8.1.1"
 
 _INSTANCE_MUTEX_HANDLE: Any = None
 _INSTANCE_LOCK_FH: Any = None
@@ -103,7 +103,7 @@ DOWNLOAD_ONLY_EXTS = {".zip", ".docx", ".xlsx"}
 
 
 def _discover_manuscript_versions(proj: dict[str, Any]) -> list[dict[str, Any]]:
-    """QA-10 & QA-16: Auto-discover versioned manuscript folders (e.g. R6_TEMC_13页, R5_TEMC_8页) with PDF, zip, evidence.csv & references.csv."""
+    """Auto-discover versioned manuscript folders (e.g. draft-v1, draft-v2) with PDF, zip, evidence.csv & references.csv."""
     root = Path(proj["root_path"]).resolve()
     if not root.exists():
         return []

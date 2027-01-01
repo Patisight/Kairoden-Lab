@@ -599,16 +599,26 @@ class PlatformTests(unittest.TestCase):
         import re as _re
         plat = Path(__file__).resolve().parent
         checked = 0
-        for p in [*plat.glob("*.py"), *(plat / "web").glob("*")]:
+        forbidden = (
+            "16438", "EMC_可编程", "上海大学", "Shanghai University",
+            "SCI综述", "暗室", "R6_TEMC", "R5_TEMC", "Yao2022",
+            "测试反馈报告", "PI 提了", "用户原始需求", "作者自己",
+        )
+        targets = [
+            *plat.glob("*.py"),
+            *plat.glob("*.md"),
+            plat / "ISSUES_AND_VERSIONS.json",
+            *(plat / "web").glob("*"),
+        ]
+        for p in targets:
             if p.name in ("migrate_emc.py", "test_platform.py") or not p.is_file():
                 continue
             txt = p.read_text(encoding="utf-8", errors="replace")
             checked += 1
-            self.assertNotIn("16438", txt, f"个人用户名路径残留于 {p.name}")
-            self.assertNotIn("EMC_可编程", txt, f"个人课题路径残留于 {p.name}")
-            self.assertNotIn("上海大学", txt, f"特定机构硬编码残留于 {p.name}")
+            for tok in forbidden:
+                self.assertNotIn(tok, txt, f"非通用/个人内容 '{tok}' 残留于 {p.name}")
             self.assertIsNone(_re.search(r"sk-[A-Za-z0-9]{20,}", txt), f"疑似密钥残留于 {p.name}")
-        self.assertGreaterEqual(checked, 10)
+        self.assertGreaterEqual(checked, 15)
 
     def test_v081_custom_engine_paths_and_opencode_claude_discovery(self):
         import dispatcher as disp
@@ -682,6 +692,23 @@ class PlatformTests(unittest.TestCase):
         with patch.object(upd, "get_local_git_info", return_value={"git_installed": True, "is_git_repo": True, "remote_url": "https://github.com/a/b.git", "dirty": True, "commit": "abc1234"}):
             with self.assertRaisesRegex(ValueError, "未提交"):
                 upd.apply_git_update()
+
+        # Verify HTTP 403 rate-limit automatically falls back to `git ls-remote --tags --heads`
+        import urllib.error as _ue
+        fake_ls_remote = (
+            "1111111111111111111111111111111111111111\trefs/heads/main\n"
+            "2222222222222222222222222222222222222222\trefs/tags/v0.8.1.0\n"
+            "3333333333333333333333333333333333333333\trefs/tags/v0.8.2.0\n"
+        )
+        err_403 = _ue.HTTPError("https://api.github.com/repos/a/b/releases/latest", 403, "rate limit", None, None)
+        with patch.object(upd, "_github_get_json", side_effect=err_403), \
+             patch.object(upd, "_run_git", return_value=(0, fake_ls_remote, "")), \
+             patch.object(upd, "get_local_git_info", return_value={"git_installed": True, "is_git_repo": True, "branch": "main", "commit": "1111111", "remote_url": "https://github.com/a/b.git", "dirty": False, "effective_repo": "a/b"}):
+            fb = upd.check_for_updates("0.8.1.1", repo="a/b")
+            self.assertTrue(fb["ok"])
+            self.assertTrue(fb["has_update"])
+            self.assertEqual(fb["source"], "git-ls-remote")
+            self.assertEqual(fb["latest_version"], "0.8.2.0")
 
     def test_v081_changelog_json_consistency(self):
         import server as srv

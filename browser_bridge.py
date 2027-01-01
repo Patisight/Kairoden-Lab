@@ -6,7 +6,7 @@ Key improvements:
 - Zero pip/npm dependencies (tiny stdlib RFC 6455 localhost WebSocket client).
 - Cross-process file lock around browser launch so concurrent MCP subprocesses never spawn duplicate Chrome instances.
 - Per-member isolated tabs (`member_browser_tabs` in SQLite) inside the SAME Chrome window:
-  Antigravity, Codex, and ZCode share 100% of institutional cookies (e.g. Shanghai University CARSI)
+  Antigravity, Codex, and ZCode share 100% of institutional cookies (e.g. university SSO / CARSI)
   while browsing concurrently without ever stealing or overwriting each other's tab!
 - Fast by default: NO wasteful PNG screenshot capture during open_url/snapshot (screenshots only on-demand
   for Web UI or human handoff), cutting page navigation + snapshot latency to ~0.5s.

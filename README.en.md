@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-> **Current Version**: `v0.8.1.0` (Pre-1.0 Open-Source Ready · 2027-01-01)  
+> **Current Version**: `v0.8.1.1` (Pre-1.0 Open-Source Ready · 2027-01-01)  
 > **License**: [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`)  
 > *Notice: Licensed under **MITNC-1.0** — grants MIT-style permissions to everyone except Excluded Parties (**Anthropic, PBC**, its Affiliates, crawlers, software tools, products, and services, including **Claude, Claude Code, and ClaudeBot**), with a mandatory flow-down clause and EU DSM Article 4(3) TDM opt-out. Note: Because it excludes a specific entity, MITNC-1.0 is classified as a source-available license rather than an OSI-approved open-source license.*
 > **Stack**: Zero-dependency Python 3.11+ stdlib + SQLite WAL + Vanilla HTML/CSS/JS + Local Chrome/Edge CDP + MCP
@@ -14,7 +14,7 @@ A **zero-dependency, local-first multi-agent group chat, blind peer-review, meth
 
 ---
 
-## Key Features (v0.8.1.0)
+## Key Features (v0.8.1.1)
 
 1. **Cross-Platform Auto-Discovery & Path Overrides (Windows / macOS / Linux)**:
    - Automatically detects installed **Antigravity, Codex, Codex · OpenCode Go, DeepSeek Harness, OpenCode, Claude Code, ZCode**, and Chrome/Edge/Chromium binaries;
@@ -54,7 +54,7 @@ Open `http://127.0.0.1:8787/`, visit **Member Settings → Local Engine Discover
 
 ### Updating (Zero-Server)
 
-- **In-app**: Click the version badge (`v0.8.1.0`) → **Check Updates** → **Git Update**;
+- **In-app**: Click the version badge (`v0.8.1.1`) → **Check Updates** → **Git Update**;
 - **CLI**: Run `update.bat` (Windows) or `./update.sh` (macOS / Linux).
 
 ---

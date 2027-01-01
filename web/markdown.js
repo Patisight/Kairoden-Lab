@@ -17,7 +17,7 @@
   }
 
   const FILE_EXTS = "(?:md|txt|csv|json|jsonl|py|js|css|html|bib|ris|tex|log|pdf|yaml|yml|toml|zip|png|jpg|jpeg|webp|svg|docx|xlsx)";
-  // QA-10: Match ANY safe project-relative file path (including Chinese folders like SCI综述_.../R6_TEMC_13页/main.pdf)
+  // Match ANY safe project-relative file path (including Unicode folders like docs/draft-v1/main.pdf)
   const REL_FILE_RE = new RegExp(`^(?:\\.\\/)?((?:[^\\s\`|<>"':\\\\/]+\\/)*[^\\s\`|<>"':\\\\/]+\\.${FILE_EXTS})$`, "i");
   const PROSE_FILE_RE = new RegExp(`(^|[\\s（(【\\[：:,，;；])((?:[^\\s\`|<>"':\\\\/（）()【】\\[\\]，,；;：:]+\\/)+[^\\s\`|<>"':\\\\/（）()【】\\[\\]，,；;：:]+\\.${FILE_EXTS})(?=$|[\\s）)】\\]，,。；;：:!！?？])`, "gi");
 
@@ -107,7 +107,7 @@
       return stash(`<a class="md-link" href="${escHtml(url)}" target="_blank" rel="noopener noreferrer">${escHtml(url)}</a>`);
     });
 
-    // 4b. Plain prose project-relative file paths (e.g. SCI综述_.../R6_TEMC_13页/main.pdf)
+    // 4b. Plain prose project-relative file paths (e.g. docs/draft-v1/main.pdf)
     s = s.replace(PROSE_FILE_RE, (full, pre, pathStr) => {
       if (pathStr.includes("..") || /^https?:/i.test(pathStr)) return full;
       const rel = pathStr.replace(/^\.\//, "");
