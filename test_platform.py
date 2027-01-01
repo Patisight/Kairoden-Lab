@@ -674,9 +674,16 @@ class PlatformTests(unittest.TestCase):
 
     def test_v081_updater_semver_repo_parse_and_dirty_guard(self):
         import updater as upd
-        self.assertEqual(upd.parse_semver("v0.8.1.0"), (0, 8, 1, 0))
+        self.assertEqual(upd.parse_semver("v0.8.1.0"), (0, 8, 1, 0, 1, 0, 0))
         self.assertTrue(upd.parse_semver("v0.8.2.0") > upd.parse_semver("0.8.1.0"))
         self.assertTrue(upd.parse_semver("v1.0.0") > upd.parse_semver("0.9.9.9"))
+        # Pre-release / Early Access ordering: 0.8.1.1 < 0.8.2.0-beta.1 < 0.8.2.0-beta.2 < 0.8.2.0-rc.1 < 0.8.2.0
+        self.assertTrue(upd.is_prerelease("v0.8.2.0-beta.1"))
+        self.assertFalse(upd.is_prerelease("v0.8.2.0"))
+        self.assertTrue(upd.parse_semver("0.8.1.1") < upd.parse_semver("0.8.2.0-beta.1"))
+        self.assertTrue(upd.parse_semver("0.8.2.0-beta.1") < upd.parse_semver("0.8.2.0-beta.2"))
+        self.assertTrue(upd.parse_semver("0.8.2.0-beta.2") < upd.parse_semver("0.8.2.0-rc.1"))
+        self.assertTrue(upd.parse_semver("0.8.2.0-rc.1") < upd.parse_semver("0.8.2.0"))
         self.assertEqual(upd.parse_github_repo("https://github.com/alice/kairoden-lab.git"), "alice/kairoden-lab")
         self.assertEqual(upd.parse_github_repo("git@github.com:alice/kairoden-lab.git"), "alice/kairoden-lab")
         self.assertEqual(upd.parse_github_repo("alice/kairoden-lab"), "alice/kairoden-lab")
@@ -694,21 +701,27 @@ class PlatformTests(unittest.TestCase):
                 upd.apply_git_update()
 
         # Verify HTTP 403 rate-limit automatically falls back to `git ls-remote --tags --heads`
+        # AND respects stable vs beta (Early Access) channel filtering!
         import urllib.error as _ue
         fake_ls_remote = (
             "1111111111111111111111111111111111111111\trefs/heads/main\n"
-            "2222222222222222222222222222222222222222\trefs/tags/v0.8.1.0\n"
-            "3333333333333333333333333333333333333333\trefs/tags/v0.8.2.0\n"
+            "2222222222222222222222222222222222222222\trefs/tags/v0.8.1.1\n"
+            "3333333333333333333333333333333333333333\trefs/tags/v0.8.2.0-beta.1\n"
         )
         err_403 = _ue.HTTPError("https://api.github.com/repos/a/b/releases/latest", 403, "rate limit", None, None)
         with patch.object(upd, "_github_get_json", side_effect=err_403), \
              patch.object(upd, "_run_git", return_value=(0, fake_ls_remote, "")), \
              patch.object(upd, "get_local_git_info", return_value={"git_installed": True, "is_git_repo": True, "branch": "main", "commit": "1111111", "remote_url": "https://github.com/a/b.git", "dirty": False, "effective_repo": "a/b"}):
-            fb = upd.check_for_updates("0.8.1.1", repo="a/b")
-            self.assertTrue(fb["ok"])
-            self.assertTrue(fb["has_update"])
-            self.assertEqual(fb["source"], "git-ls-remote")
-            self.assertEqual(fb["latest_version"], "0.8.2.0")
+            fb_beta = upd.check_for_updates("0.8.1.1", repo="a/b", channel="beta")
+            self.assertTrue(fb_beta["ok"])
+            self.assertTrue(fb_beta["has_update"])
+            self.assertTrue(fb_beta["latest_is_prerelease"])
+            self.assertEqual(fb_beta["source"], "git-ls-remote")
+            self.assertEqual(fb_beta["latest_version"], "0.8.2.0-beta.1")
+            fb_stable = upd.check_for_updates("0.8.1.1", repo="a/b", channel="stable")
+            self.assertTrue(fb_stable["ok"])
+            self.assertFalse(fb_stable["has_update"])
+            self.assertEqual(fb_stable["latest_version"], "0.8.1.1")
 
     def test_v081_changelog_json_consistency(self):
         import server as srv

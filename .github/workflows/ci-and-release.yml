@@ -29,6 +29,7 @@ jobs:
           python -m unittest -v test_platform
       - name: Frontend JS Syntax Check
         run: |
+          node --check web/i18n.js
           node --check web/app.js
           node --check web/markdown.js
 
@@ -41,14 +42,23 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Build clean archive
+      - name: Detect pre-release channel & build archive
+        id: meta
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
+          if echo "$TAG" | grep -qiE '-(alpha|beta|preview|rc)'; then
+            echo "is_pre=true" >> "$GITHUB_OUTPUT"
+            echo "title=Kairoden Lab ${TAG} (Early Access)" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_pre=false" >> "$GITHUB_OUTPUT"
+            echo "title=Kairoden Lab ${TAG}" >> "$GITHUB_OUTPUT"
+          fi
           git archive --format=zip --prefix="kairoden-lab-${TAG}/" -o "kairoden-lab-${TAG}.zip" HEAD
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: Kairoden Lab ${{ github.ref_name }}
+          name: ${{ steps.meta.outputs.title }}
+          prerelease: ${{ steps.meta.outputs.is_pre == 'true' }}
           body_path: RELEASE_NOTES.md
           files: kairoden-lab-*.zip
           generate_release_notes: true

@@ -1116,7 +1116,15 @@
 
     const pendQ = d.pending_questions || [];
     const stalledTotal = disp ? (disp.stalled_total || 0) : 0;
-    if (d.version && $("versionBtn")) $("versionBtn").textContent = "v" + String(d.version);
+    if (d.version && $("versionBtn")) {
+      const vStr = String(d.version);
+      const isBeta = /-(?:alpha|beta|preview|rc)/i.test(vStr);
+      $("versionBtn").textContent = "v" + vStr;
+      $("versionBtn").classList.toggle("beta", isBeta);
+      $("versionBtn").title = isBeta
+        ? "抢先体验版（测试中，点击查看更新或切换正式版通道）"
+        : "查看版本更新、问题统计与远程更新";
+    }
     $("navPendingBadge").hidden = pendQ.length === 0;
     $("navPendingBadge").textContent = String(pendQ.length);
     $("navLiveBadge").hidden = runningTotal === 0 && stalledTotal === 0;
@@ -2034,17 +2042,23 @@
     repoInp.className = "upd-repo-inp";
     repoInp.id = "updRepoInput";
     repoInp.placeholder = "GitHub 仓库（如 Patisight/Kairoden-Lab，绑定 Git remote 后自动识别）";
+    const chSel = document.createElement("select");
+    chSel.className = "upd-ch-sel";
+    chSel.id = "updChannelSel";
+    chSel.add(new Option("正式版 (Stable)", "stable"));
+    chSel.add(new Option("抢先体验版 (Beta)", "beta"));
     const chkBtn = el("button", "btn-primary small", "检查远程更新");
     const applyBtn = el("button", "btn-subtle", "⬇ 一键 Git 更新");
     applyBtn.hidden = true;
     const updRes = el("div", "upd-result", "");
-    updRow.append(repoInp, chkBtn, applyBtn);
+    updRow.append(repoInp, chSel, chkBtn, applyBtn);
     updBar.append(updHead, updRow, updRes);
     body.appendChild(updBar);
 
     apiGet("/api/update/status").then((us) => {
       const g = us.git || {};
       if (g.effective_repo) repoInp.value = g.effective_repo;
+      if (us.channel) chSel.value = us.channel;
       if (g.is_git_repo) {
         gitMeta.textContent = `Git 分支：${g.branch || "main"} @ ${g.commit || "—"}${g.dirty ? "（有未提交修改）" : ""}`;
         applyBtn.hidden = !(g.remote_url && !g.dirty);
@@ -2058,7 +2072,7 @@
       updRes.className = "upd-result";
       updRes.textContent = "正在连接 GitHub Releases API 检查最新版本…";
       try {
-        const r = await apiPost("/api/update/check", { repo: repoInp.value.trim() });
+        const r = await apiPost("/api/update/check", { repo: repoInp.value.trim(), channel: chSel.value });
         if (!r.ok) {
           updRes.textContent = `ℹ ${r.error || "暂未能检查远程版本"}`;
         } else {

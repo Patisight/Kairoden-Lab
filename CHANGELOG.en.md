@@ -2,9 +2,16 @@
 
 [简体中文台账](CHANGELOG.md) | **English**
 
-> **Current Version**: `v0.8.1.1` (2027-01-01)  
-> **Versioning Scheme**: Pre-1.0 four-part semantic versioning `v0.<milestone>.<feature>.<patch>`  
+> **Current Version**: `v0.8.2.0-beta.1` (2027-01-01 · Early Access)  
+> **Versioning Scheme**: Pre-1.0 four-part semantic versioning `v0.<milestone>.<feature>.<patch>` (pre-releases append `-beta.N` / `-rc.N`)  
 > **Machine-Readable Ledger**: [ISSUES_AND_VERSIONS.json](ISSUES_AND_VERSIONS.json)
+
+---
+
+## v0.8.2.0-beta.1 · 2027-01-01 · Early Access: Bilingual UI & Update Channels
+
+- **Zero-Dependency Chinese ↔ English Switcher (`I-61`)**: Added `web/i18n.js` with an `EN` / `中文` toggle (`kairoden-lang` in `localStorage`) and lossless original-text caching that never modifies chat bodies, Markdown, code blocks, or file previews. Steward replies follow the selected language and the Changelog modal loads `CHANGELOG.en.md` in English mode.
+- **Stable vs. Early Access (Beta) Channels (`I-62`)**: Upgraded `parse_semver()` for proper pre-release ordering (`0.8.1.1 < 0.8.2.0-beta.1 < 0.8.2.0`), added an amber beta badge + update-channel selector (`Stable` / `Early Access (Beta)`), and configured GitHub Actions to mark pre-release tags with `prerelease: true`.
 
 ---
 

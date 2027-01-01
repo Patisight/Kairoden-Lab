@@ -1,44 +1,31 @@
-# Kairoden Lab v0.8.1.1
+# Kairoden Lab v0.8.2.0-beta.1 (Early Access)
 
-Zero-dependency, local-first multi-agent research collaboration workbench built with Python 3.11+ stdlib, SQLite WAL, vanilla HTML/CSS/JS, Chrome/Edge CDP, and MCP.
+> **Early Access / Pre-release**: Marked with a `-beta.1` suffix for real-world preview testing. Conservative users can stay on `v0.8.1.1` (Stable) by keeping the update channel set to **Stable**.
 
-## What Changed in v0.8.1.1
+## What Changed in v0.8.2.0-beta.1
 
-- **Resilient remote update checks (`updater.py`)**: Added automatic `git ls-remote --tags` fallback when the unauthenticated GitHub REST API returns HTTP 403 (rate limit), 404, or a network error, so version checks remain reliable across shared networks and private repositories.
-- **Documentation & metadata hygiene**: Scoped release notes, changelogs, issue ledger entries, code comments, and UI placeholders strictly to Kairoden Lab project functionality, removing off-topic examples and internal narrative.
+- **Chinese ↔ English UI Switcher (`web/i18n.js`)**: Zero-dependency `EN` / `中文` toggle in the top-left header with `localStorage` persistence (`kairoden-lang`). Uses lossless original-string caching so switching back and forth never alters chat messages, Markdown bodies, code blocks, or file previews.
+- **English Steward & Changelog Support**: In English mode, Kairoden Steward replies in English (preserving JSON keys/IDs) and the Changelog modal displays `CHANGELOG.en.md`.
+- **Early Access (Beta) vs. Stable Update Channels (`updater.py`)**: Full pre-release SemVer ordering (`0.8.1.1 < 0.8.2.0-beta.1 < 0.8.2.0`), amber preview badge in the top-left corner, channel selector (`Stable` / `Early Access (Beta)`) in the update modal, and automatic `prerelease: true` tagging in GitHub Actions Releases.
 
-## Current Core Capabilities
+## Quick Start & Channel Switching
 
-- **Cross-Platform 7-Engine Discovery**: Auto-detects **Antigravity, Codex, Codex · OpenCode Go, DeepSeek Harness, OpenCode, Claude Code, and ZCode** plus Chrome/Edge/Chromium across Windows, macOS, and Linux, with manual path overrides in settings and `KAIRODEN_BIN_*` environment variables.
-- **Workspace & Review Isolation**: Multi-project workspaces with seamless group switching (`research` and multi-round `review` groups), structured `submit_review_report` gatekeeping, back-to-back blind review isolation (`≥2` reviewers), and SHA-256 artifact drift checks.
-- **Routing, Control & Observability**: Multi-`@` addressing, Lead vs. parallel routing toggle, `fyi` intent filtering, mid-run interjection (`Interrupt` / `Inject` / `Queue`), stall watchdog, and a human-readable member workbench.
-- **Knowledge & Built-in Steward**: 3-track critical Playbook with versioned archival, plus an embedded dual-mode **Steward** (OpenAI-compatible API or local read-only DSH fallback) featuring 3-tier SQLite-backed memory, rolling compression, deterministic project audits, and approval cards.
-- **Zero-Server Updates**: In-app update check and safe `git pull --ff-only` upgrade (`update.bat` / `./update.sh`) that leaves ignored local data (`data/`, `browser_profile/`) untouched.
-
-## Quick Start
-
-1. Download and extract `kairoden-lab-v0.8.1.1.zip` (or `git clone https://github.com/Patisight/Kairoden-Lab.git`).
-2. Requires Python `3.11+` (`3.13` recommended; no `pip install` needed).
-3. Run `start.bat` (Windows) or `./start.sh` (macOS / Linux), then open `http://127.0.0.1:8787/`.
+1. Run `start.bat` (Windows) or `./start.sh` (macOS / Linux), then open `http://127.0.0.1:8787/`.
+2. Click `EN` / `中文` under the brand title to switch UI language immediately.
+3. Click the version badge to switch between **Stable** and **Early Access (Beta)** update checks.
 
 ---
 
-## 中文说明
+## 中文说明（抢先体验版）
 
-**Kairoden Lab v0.8.1.1** —— 基于纯 Python 3.11+ 标准库（零第三方依赖）+ SQLite WAL + 原生 HTML/CSS/JS + Chrome/Edge CDP + MCP 的本地多 Agent 协作工作台。
+> **抢先体验版（Pre-release）**：带 `-beta.1` 标识，供提前试用与问题反馈。希望保持稳妥的用户可在更新通道中保留 **正式版 (Stable)**（`v0.8.1.1`）。
 
-### 本版变更（v0.8.1.1）
-- **增强远程更新检测可靠性（`updater.py`）**：当 GitHub 匿名 API 返回 HTTP 403（请求限频）、404 或网络异常时，自动回退至 `git ls-remote --tags origin` 检测远程版本标签，确保共享网络或私有仓库环境下检查更新依然可用。
-- **发布文档与占位文案清理**：将 Release 说明、更新日志、问题台账、代码注释及前端占位示例全面收敛为平台功能本身，移除与项目无关的背景描述与非通用示例。
+### 本版变更（v0.8.2.0-beta.1）
+- **零依赖中英文一键切换（`web/i18n.js`）**：左上角新增 **`EN` / `中文`** 切换胶囊（状态持久化在 `kairoden-lang`）。采用原始文本缓存，切换无损可逆，且严格跳过群聊正文、Markdown、代码块与文件预览内容。
+- **双语管家与英文更新日志**：英文模式下，Kairoden Steward 自动按英文回复（保留 JSON 键名与 ID），版本弹窗「Full Markdown」直接加载 `CHANGELOG.en.md`。
+- **正式版 / 抢先体验版双通道更新（`updater.py`）**：补齐预发布语义版本排序（`0.8.1.1 < 0.8.2.0-beta.1 < 0.8.2.0`）、左上角琥珀色测试版徽标、版本弹窗通道下拉框（正式版 / 抢先体验版），以及 GitHub Actions 自动识别预发布标签并标记 `Pre-release`。
 
-### 核心能力概览
-- **跨平台 7 引擎自动探测**：支持 Windows / macOS / Linux 自动识别 **Antigravity、Codex、Codex · OpenCode Go、DeepSeek Harness、OpenCode、Claude Code、ZCode** 与 Chrome/Edge/Chromium，支持设置页及 `KAIRODEN_BIN_*` 环境变量覆盖路径。
-- **多项目与独立盲审隔离**：项目与群组无缝切换，内置 `submit_review_report` 结构化审稿门禁、≥2 人背对背盲审隔离墙与产物 SHA-256 指纹变更检测。
-- **精准路由与可观测性**：多选 `@`、主责/并行切换、`fyi` 仅告知防误唤醒、运行中插话（打断/注入/排队）、静默卡死看门狗与成员工作台。
-- **方法论库与内置管家（Steward）**：三赛道精炼方法论（含批判边界与历史归档），以及双模式管家（OpenAI 兼容 API / 本机只读 DSH 兜底）、平台自持三层记忆、滚动压缩、本地巡检与分级批准卡。
-- **零服务器远程更新**：支持网页内检查更新与安全 `git pull --ff-only` 一键升级（`.gitignore` 保护 `data/` 与 `browser_profile/`）。
-
-### 快速启动
-1. 下载解压 `kairoden-lab-v0.8.1.1.zip`（或 `git clone https://github.com/Patisight/Kairoden-Lab.git`）。
-2. 需要 Python `3.11+`（推荐 `3.13`），无需安装任何第三方 pip 包。
-3. 运行 `start.bat`（Windows）或 `./start.sh`（macOS / Linux），浏览器访问 `http://127.0.0.1:8787/`。
+### 快速体验
+1. 运行 `start.bat`（Windows）或 `./start.sh`（macOS / Linux），访问 `http://127.0.0.1:8787/`。
+2. 点击左上角 **`EN` / `中文`** 无刷新切换中英文界面。
+3. 点击版本号可切换 **正式版 (Stable)** 与 **抢先体验版 (Beta)** 检查更新。

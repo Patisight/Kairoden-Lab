@@ -1,10 +1,10 @@
 {
-  "current_version": "0.8.1.1",
+  "current_version": "0.8.2.0-beta.1",
   "updated_at": "2027-01-01",
-  "versioning_note": "Pre-1.0 四段式语义版本 v0.<阶段>.<功能>.<热修>",
+  "versioning_note": "Pre-1.0 四段式语义版本 v0.<阶段>.<功能>.<热修>（预发布版带 -beta.N/-rc.N 标识）",
   "issue_stats": {
-    "total_issues": 77,
-    "resolved_issues": 75,
+    "total_issues": 79,
+    "resolved_issues": 77,
     "open_issues": 2,
     "by_category": [
       { "category": "稳定性与并发调度", "count": 9, "resolved": 9 },
@@ -17,10 +17,22 @@
       { "category": "方法论与群组体验", "count": 3, "resolved": 3 },
       { "category": "质量整改（QA-01~QA-17）", "count": 17, "resolved": 17 },
       { "category": "内置管家与三层记忆治理", "count": 5, "resolved": 5 },
-      { "category": "开源通用化、多引擎适配与更新机制", "count": 7, "resolved": 7 }
+      { "category": "开源通用化、多引擎适配与更新机制", "count": 9, "resolved": 9 }
     ]
   },
   "versions": [
+    {
+      "version": "v0.8.2.0-beta.1",
+      "date": "2027-01-01",
+      "title": "抢先体验版：中英文一键切换与预发布更新通道",
+      "issues_fixed": 2,
+      "summary": "新增零依赖中英文 UI 切换器（不篡改聊天/代码/文件正文），同步英文管家回复与英文日志视图，并上线正式版 / 抢先体验版（Beta）双通道远程更新检测。",
+      "issue_ids": ["I-61", "I-62"],
+      "highlights": [
+        "【I-61】新增 web/i18n.js 与左上角 EN/中文 切换胶囊（无损可逆、持久化记忆），英文模式下 Steward 自动英文回复且版本弹窗显示 CHANGELOG.en.md。",
+        "【I-62】升级四段 SemVer 预发布排序与正式版/抢先体验版更新通道切换，GitHub Actions 自动标记 Pre-release。"
+      ]
+    },
     {
       "version": "v0.8.1.1",
       "date": "2027-01-01",

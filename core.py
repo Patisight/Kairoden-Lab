@@ -90,6 +90,7 @@ DEFAULT_PLATFORM_CONFIG: dict[str, Any] = {
     # v0.8.1.0 Open-source universal engine path overrides & zero-server GitHub remote updater
     "engine_paths": {},
     "update_repo": "",
+    "update_channel": "stable",  # stable | beta (early access / prerelease)
     # v0.8.0 Embedded AI Steward (non-secret settings; API key lives separately in steward_secret.json)
     "steward_enabled": True,
     "steward_mode": "auto",  # auto | api | dsh
@@ -714,7 +715,7 @@ def set_platform_config(updates: dict[str, Any]) -> dict[str, Any]:
         "steward_compact_threshold", "steward_keep_recent",
     )
     allowed_str = ("active_project_id", "steward_mode", "steward_api_base", "steward_api_model")
-    allowed_opt_str = ("steward_dsh_model", "update_repo")
+    allowed_opt_str = ("steward_dsh_model", "update_repo", "update_channel")
     allowed_dict = ("engine_paths",)
     conn = get_conn()
     try:

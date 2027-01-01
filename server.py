@@ -35,7 +35,7 @@ WEB_DIR = HERE / "web"
 PID_FILE = core_pid = HERE / "data" / "server.pid"
 CHANGELOG_JSON_PATH = HERE / "ISSUES_AND_VERSIONS.json"
 CHANGELOG_MD_PATH = HERE / "CHANGELOG.md"
-PLATFORM_VERSION = "0.8.1.1"
+PLATFORM_VERSION = "0.8.2.0-beta.1"
 
 _INSTANCE_MUTEX_HANDLE: Any = None
 _INSTANCE_LOCK_FH: Any = None
@@ -677,9 +677,14 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/update/status":
             try:
+                ch = str(core.get_platform_config().get("update_channel") or "stable").strip().lower()
+                if ch not in ("stable", "beta"):
+                    ch = "stable"
                 self._send_json({
                     "ok": True,
                     "version": PLATFORM_VERSION,
+                    "is_prerelease": updater_mod.is_prerelease(PLATFORM_VERSION),
+                    "channel": ch,
                     "git": updater_mod.get_local_git_info(),
                 })
             except Exception as exc:
@@ -1039,9 +1044,15 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == "/api/update/check":
                 repo = str(body.get("repo") or "").strip()
+                channel = str(body.get("channel") or "").strip().lower()
+                updates: dict[str, Any] = {}
                 if "repo" in body:
-                    core.set_platform_config({"update_repo": repo})
-                self._send_json(updater_mod.check_for_updates(PLATFORM_VERSION, repo=repo))
+                    updates["update_repo"] = repo
+                if channel in ("stable", "beta"):
+                    updates["update_channel"] = channel
+                if updates:
+                    core.set_platform_config(updates)
+                self._send_json(updater_mod.check_for_updates(PLATFORM_VERSION, repo=repo, channel=channel))
                 return
             if path == "/api/update/apply":
                 self._send_json(updater_mod.apply_git_update())

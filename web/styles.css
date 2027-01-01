@@ -118,6 +118,16 @@ body.resizing iframe, body.resizing-h iframe { pointer-events: none !important; 
   transition: all 0.14s;
 }
 .ver-pill:hover { background: var(--accent); color: #fff; }
+.ver-pill.beta {
+  background: rgba(245, 158, 11, 0.14); color: #f59e0b; border-color: rgba(245, 158, 11, 0.45);
+}
+[data-theme="light"] .ver-pill.beta { color: #b45309; }
+.ver-pill.beta:hover { background: #d97706; color: #fff; }
+.upd-ch-sel {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 7px;
+  padding: 5px 8px; font-size: 12px; outline: none; flex-shrink: 0;
+}
+.upd-ch-sel:focus { border-color: var(--accent); }
 .brand-meta { flex: 1; min-width: 0; }
 .brand-sub-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 2px; }
 .brand-sub { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 5px; }

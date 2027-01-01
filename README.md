@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.en.md)
 
-> **当前版本**：`v0.8.1.1`（Pre-1.0 开源就绪版 · 2027-01-01）  
+> **当前版本**：`v0.8.2.0-beta.1`（抢先体验版 · Pre-1.0 · 2027-01-01）  
 > **许可证**：[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（`SPDX-License-Identifier: LicenseRef-MITNC-1.0`）  
 > *说明：采用社区通行的 **MITNC-1.0** 协议——除排除主体 **Anthropic, PBC** 及其关联方、爬虫、产品与服务（含 **Claude、Claude Code、ClaudeBot** 等）外，其余用户享有与 MIT 相同的自由使用与修改权限；衍生作品须继续保留第 2 条排除条款。注：按 OSI 标准定义，该协议属于源码可用（Source-Available）定制许可协议，而非 OSI 认证开源协议。*
 > **技术栈**：纯 Python 3.11+ 标准库（零第三方依赖）+ SQLite WAL + 原生 HTML/CSS/JS + 本地 Chrome/Edge CDP + MCP
