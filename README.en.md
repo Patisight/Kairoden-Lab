@@ -9,12 +9,9 @@
 
 A **zero-dependency, local-first multi-agent group chat, blind peer-review, methodology memory, and AI Steward workbench** for research teams and engineering workflows. Automatically discovers and orchestrates local CLI agents installed on your machine — **Antigravity, Codex, Codex · OpenCode Go, DeepSeek Harness, OpenCode, and ZCode** — inside isolated project workspaces.
 
-> **Why is the entire codebase ~1 MB?**  
-> Kairoden Lab intentionally uses **zero third-party runtime packages**, **no 200 MB Electron shell**, and **no `node_modules` bloat**. It directly reuses your existing Python, Chrome/Edge, and CLI agents. Everything stays auditable, fast to clone, instant to launch, and 100% local.
-
 ---
 
-## Key Features (v0.8.1.1)
+## Key Features
 
 1. **Cross-Platform Auto-Discovery & Path Overrides (Windows / macOS / Linux)**:
    - Automatically detects installed **Antigravity, Codex, Codex · OpenCode Go, DeepSeek Harness, OpenCode, ZCode**, and Chrome/Edge/Chromium binaries;

@@ -9,12 +9,9 @@
 
 面向科研团队与工程协作的**零依赖本地多 Agent 群聊协作、独立盲审、方法论沉淀与内置 AI 管家工作台**。支持自动探测并接入你电脑上已安装的多个本地 CLI Agent（**Antigravity、Codex、Codex · OpenCode Go、DeepSeek Harness、OpenCode、ZCode**），在同一项目群组内协同完成复杂研究与工程交付。
 
-> **为什么整个平台代码只有 ~1 MB？**  
-> 本项目坚持**零第三方依赖、不打包 200 MB Electron 浏览器外壳、不塞入数百 MB 的 `node_modules`**，而是直接复用你本机已有的 Python、Chrome/Edge 与各 CLI Agent。这 ~1 MB 全部是可审计的纯核心源码（1.2 万+ 行），克隆秒完、启动毫秒级、数据完全留在本地。
-
 ---
 
-## 核心特性（v0.8.1.1）
+## 核心特性
 
 1. **跨平台通用 Agent 自动探测与路径覆盖（Windows / macOS / Linux）**：
    - 自动扫描本机已安装的 **Antigravity、Codex、Codex · OpenCode Go、DeepSeek Harness、OpenCode、ZCode** 以及 Chrome/Edge/Chromium；
