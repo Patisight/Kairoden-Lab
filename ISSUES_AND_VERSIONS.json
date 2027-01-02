@@ -1,10 +1,10 @@
 {
-  "current_version": "0.8.2.0-beta.5",
-  "updated_at": "2027-01-01",
+  "current_version": "0.8.2.0-beta.6",
+  "updated_at": "2027-01-02",
   "versioning_note": "Pre-1.0 四段式语义版本 v0.<阶段>.<功能>.<热修>（预发布版带 -beta.N/-rc.N 标识）",
   "issue_stats": {
-    "total_issues": 97,
-    "resolved_issues": 95,
+    "total_issues": 103,
+    "resolved_issues": 101,
     "open_issues": 2,
     "by_category": [
       { "category": "稳定性与并发调度", "count": 9, "resolved": 9 },
@@ -16,11 +16,27 @@
       { "category": "引擎适配与验证", "count": 5, "resolved": 3 },
       { "category": "方法论与群组体验", "count": 3, "resolved": 3 },
       { "category": "质量整改（QA-01~QA-17）", "count": 17, "resolved": 17 },
-      { "category": "内置管家与三层记忆治理", "count": 9, "resolved": 9 },
-      { "category": "开源通用化、多引擎适配与更新机制", "count": 23, "resolved": 23 }
+      { "category": "内置管家与三层记忆治理", "count": 11, "resolved": 11 },
+      { "category": "开源通用化、多引擎适配与更新机制", "count": 27, "resolved": 27 }
     ]
   },
   "versions": [
+    {
+      "version": "v0.8.2.0-beta.6",
+      "date": "2027-01-02",
+      "title": "抢先体验版：管家核查闭环与多引擎稳定性加固",
+      "issues_fixed": 6,
+      "summary": "补齐管家花名册校验与只读核查闭环 steward_lookup、新增告警折叠与队列控制提案、修复 MCP CLI 参数别名与 DSH 速查、更新 Codex --effort 与额度自动暂停、根因优先过滤噪音并细化审稿引文标签。",
+      "issue_ids": ["ST-05", "ST-06", "MC-01", "DP-01", "DP-02", "RV-01"],
+      "highlights": [
+        "【ST-05】上下文补齐科研群+评审群完整花名册，自动校准 member_remind 错发。",
+        "【ST-06】新增受控只读工具循环 steward_lookup 与 alert_dismiss/job_cancel/job_retry，task_update 支持验收标准与描述。",
+        "【MC-01】mcp_server.py --cli tool 支持 --args/--args-file/--task-id/--rel-path/--note 与单行 JSON 错误；DSH 提示避开 HTTP 402 死循环。",
+        "【DP-01】Codex 改为 --effort，识别 hit your usage limit 自动暂停并展示预计恢复时间。",
+        "【DP-02】过滤 deprecated/Statsig/stale revision/root agent idle 噪音，置顶中文根因与恢复建议。",
+        "【RV-01】审稿标签新增「部分引文缺失」；新增 dismissed_alerts 软折叠（保留审计记录）。"
+      ]
+    },
     {
       "version": "v0.8.2.0-beta.5",
       "date": "2027-01-01",

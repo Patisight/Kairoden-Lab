@@ -34,7 +34,7 @@ HERE = Path(__file__).resolve().parent
 WEB_DIR = HERE / "web"
 CHANGELOG_JSON_PATH = HERE / "ISSUES_AND_VERSIONS.json"
 CHANGELOG_MD_PATH = HERE / "CHANGELOG.md"
-PLATFORM_VERSION = "0.8.2.0-beta.5"
+PLATFORM_VERSION = "0.8.2.0-beta.6"
 
 _INSTANCE_MUTEX_HANDLE: Any = None
 _INSTANCE_LOCK_FH: Any = None
@@ -1033,8 +1033,19 @@ class Handler(BaseHTTPRequestHandler):
                     int(body["id"]),
                     decision=str(body.get("decision") or "approve"),
                     suppress_fn=disp_mod.suppress_message,
+                    dispatcher=DISPATCHER,
                 )
                 _invalidate_steward_badge()
+                self._send_json(res)
+                return
+            if path == "/api/messages/dismiss":
+                pid = str(body.get("project_id") or "")
+                res = core.dismiss_alert_message(
+                    pid,
+                    int(body["message_id"]),
+                    reason=str(body.get("reason") or "PI 已确认忽略"),
+                )
+                _invalidate_steward_badge(pid)
                 self._send_json(res)
                 return
             if path == "/api/steward/config":

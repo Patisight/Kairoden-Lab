@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-**Version**: `v0.8.2.0-beta.5` (Early Access) · **License**: [MITNC-1.0](LICENSE) · **Stack**: Pure Python 3.11+ stdlib + SQLite WAL + Vanilla HTML/CSS/JS + CDP + MCP
+**Version**: `v0.8.2.0-beta.6` (Early Access) · **License**: [MITNC-1.0](LICENSE) · **Stack**: Pure Python 3.11+ stdlib + SQLite WAL + Vanilla HTML/CSS/JS + CDP + MCP
 
 A **zero-dependency, local-first multi-agent group chat, blind peer-review, methodology memory, and AI Steward workbench** for research teams and engineering workflows. Automatically discovers and orchestrates local CLI agents installed on your machine — **Antigravity, Codex, Codex · OpenCode Go, DeepSeek Harness, OpenCode, and ZCode** — inside isolated project workspaces.
 

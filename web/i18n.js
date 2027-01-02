@@ -133,6 +133,8 @@
     "阻塞": "Blocked",
     "积压": "Backlog",
     "通过": "Pass",
+    "部分引文缺失": "Some Citations Missing",
+    "已核查忽略": "Dismiss Alert",
     "退修": "Revise",
     "重开核查": "Re-verify",
     "发起独审": "Start Review",

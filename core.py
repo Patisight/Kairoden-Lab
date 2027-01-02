@@ -642,6 +642,16 @@ def init_db() -> None:
                 resolved_at TEXT NOT NULL DEFAULT ''
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS dismissed_alerts (
+                project_id TEXT NOT NULL,
+                message_id INTEGER NOT NULL,
+                reason TEXT NOT NULL DEFAULT '',
+                dismissed_by TEXT NOT NULL DEFAULT 'user',
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (project_id, message_id)
+            )
+        """)
         if not conn.execute("SELECT 1 FROM platform_config WHERE key='playbook_seeded_v61'").fetchone():
             _seed_default_playbook(conn)
             conn.execute("INSERT INTO platform_config VALUES ('playbook_seeded_v61','true')")
@@ -1335,6 +1345,10 @@ def read_group_chat(project_id: str, limit: int = 120, before_id: int = 0, viewe
                 (proj["id"], lim * (3 if blind else 1)),
             ).fetchall()
         all_by_id = {int(r["id"]): dict(r) for r in rows}
+        dismissed_map = {
+            int(dr["message_id"]): str(dr["reason"] or "")
+            for dr in conn.execute("SELECT message_id, reason FROM dismissed_alerts WHERE project_id=?", (proj["id"],)).fetchall()
+        }
         oldest_raw = int(rows[0]["id"]) if rows else 0
         has_more = bool(
             oldest_raw > 0
@@ -1345,6 +1359,9 @@ def read_group_chat(project_id: str, limit: int = 120, before_id: int = 0, viewe
     msgs = []
     for r in rows:
         d = _row_to_msg(r)
+        if int(d["id"]) in dismissed_map:
+            d["dismissed_alert"] = True
+            d["dismiss_reason"] = dismissed_map[int(d["id"])]
         if blind and not _msg_visible_in_blind(d, viewer_id):
             continue
         rt = d.get("reply_to_id")
@@ -2598,7 +2615,7 @@ def goal_context(pid, mid="", task_id=""):
 
 VALID_REVIEW_VERDICTS = ("通过", "需修改", "证据不足", "部分完成")
 VALID_PUBLISH_VERDICTS = ("通过", "需修改", "证据不足")
-VALID_DEPTH_TAGS = ("读了目录", "读了全文", "复算过", "无权取得原文")
+VALID_DEPTH_TAGS = ("读了目录", "读了全文", "复算过", "部分引文缺失", "无权取得原文")
 VERDICT_SEVERITY = {"通过": 0, "部分完成": 1, "需修改": 2, "证据不足": 2}
 
 
@@ -4189,6 +4206,38 @@ def steward_memory_stats(project_id: str) -> dict[str, Any]:
         "active_memories": int(global_mem) + int(proj_mem),
         "archived_memories": int(archived_mem),
     }
+
+
+def dismiss_alert_message(project_id: str, message_id: int, reason: str = "", dismissed_by: str = "user") -> dict[str, Any]:
+    """Soft-dismiss a system alert message so UI & Steward stop nagging while preserving full audit log."""
+    proj = get_project(project_id)
+    mid = int(message_id)
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT id, project_id, sender, subject FROM messages WHERE id=?", (mid,)).fetchone()
+        if not row:
+            raise ValueError(f"未找到消息 #{mid}")
+        if row["project_id"] != proj["id"]:
+            raise ValueError(f"消息 #{mid} 不属于当前项目 {proj['id']}")
+        if row["sender"] != "system":
+            raise ValueError(f"仅可忽略系统告警消息，#{mid} 由 {row['sender']} 发送")
+        ts = now_iso()
+        conn.execute(
+            "INSERT OR REPLACE INTO dismissed_alerts (project_id, message_id, reason, dismissed_by, created_at) VALUES (?, ?, ?, ?, ?)",
+            (proj["id"], mid, (reason or "").strip()[:300], (dismissed_by or "user").strip()[:40], ts),
+        )
+        return {"ok": True, "project_id": proj["id"], "message_id": mid, "subject": row["subject"], "reason": (reason or "").strip()[:300]}
+    finally:
+        conn.close()
+
+
+def list_dismissed_alert_ids(project_id: str) -> set[int]:
+    proj = get_project(project_id)
+    conn = get_conn()
+    try:
+        return {int(r["message_id"]) for r in conn.execute("SELECT message_id FROM dismissed_alerts WHERE project_id=?", (proj["id"],)).fetchall()}
+    finally:
+        conn.close()
 
 
 def sync_steward_memory_markdown() -> None:

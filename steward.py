@@ -52,6 +52,9 @@ ALLOWED_ACTION_TYPES = {
     "review_dispatch",
     "review_sync_anchor",
     "lock_release",
+    "alert_dismiss",
+    "job_cancel",
+    "job_retry",
     "member_remind",
     "chat_draft",
     "steward_memory_save",
@@ -332,7 +335,7 @@ def _call_dsh_readonly(
 
     # Flatten chat messages into a single clean headless prompt
     prompt_parts = [
-        "【运行约束】你是 Kairoden Lab 内置「软件管家」，本次仅做纯文本分析与提案，严禁调用任何文件/终端/MCP/网页工具，直接输出最终回复。"
+        "【运行约束】你是 Kairoden Lab 内置「软件管家」，严禁调用任何本地文件/终端/MCP/网页工具；若缺少核实证据（如文件是否落盘、日志报错根因、评审报告详情），请仅输出 `steward_lookup` 代码块由平台代查后回复，不要瞎猜。"
     ]
     for m in messages:
         role = m.get("role", "user")
@@ -896,9 +899,18 @@ def build_target_context(
             f"主任务：{latest.get('primary_task_id') or '未标'} · PDF：`{latest.get('pdf_path') or '无'}` · "
             f"引用 {latest.get('references_count', 0)} 条 · 案例 {latest.get('evidence_count', 0)} 个 · 核查 {latest.get('checks_done', 0)}/{latest.get('checks_total', 0)}"
         )
-    rev_roster = [m for m in core.list_members(include_disabled=False) if m.get("room") == "review"]
+    # Always inject FULL roster for both research & review rooms so Steward never confuses member_id!
+    all_mems = core.list_members(include_disabled=True)
+    res_roster = [m for m in all_mems if m.get("room") != "review" and m.get("enabled")]
+    rev_roster = [m for m in all_mems if m.get("room") == "review" and m.get("enabled")]
+    if res_roster:
+        r_desc = "、".join(
+            f"{m['name']}(id=`{m['id']}`,{m['engine']}{',异常:'+str(m.get('health_note') or m.get('health_state')) if (m.get('health_state') or 'ok') != 'ok' else ''})"
+            for m in res_roster
+        )
+        blocks.append("【科研群成员花名册（发提醒/派任务必须严格对照 id）】" + r_desc)
     if rev_roster:
-        blocks.append("【当前在岗评审员】" + "、".join(f"{m['name']}(id={m['id']},{m['engine']})" for m in rev_roster))
+        blocks.append("【在岗评审员花名册】" + "、".join(f"{m['name']}(id=`{m['id']}`,{m['engine']})" for m in rev_roster))
 
     if k == "playbook":
         pb = core.list_playbook(include_archive=False, limit=120)
@@ -1032,18 +1044,287 @@ def build_target_context(
             extra_rule = "请基于巡检结果按轻重缓急用人话向 PI 汇报，并对可直接修复的遗漏（如阶段版本更新、僵尸锁释放、待审方法论处理、同步审核锚点）给出对应的 `steward_actions` 提案卡。"
 
     else:
-        # Freeform PI private chat: lightweight live project awareness
+        # Freeform PI private chat: grounded live snapshot (jobs + latest review reports + recent chat)
         audit = run_project_audit(proj["id"], deliverables=deliverables, dispatch_snapshot=dispatch_snapshot)
         tasks = [t for t in core.list_tasks(root_proj["id"]) if not t.get("archived")]
-        msgs = core.read_group_chat(proj["id"], limit=6, viewer_id="user").get("messages") or []
-        m_lines = [f"- #{m['id']} {names.get(m['sender'], m['sender'])}: {(m['body'] or '')[:120]}" for m in msgs[-5:]]
+        dismissed_ids = core.list_dismissed_alert_ids(proj["id"])
+        msgs = [m for m in (core.read_group_chat(proj["id"], limit=14, viewer_id="user").get("messages") or []) if int(m["id"]) not in dismissed_ids]
+        m_lines = [f"- #{m['id']} {names.get(m['sender'], m['sender'])} ({m['created_at'][5:16]}): {(m['subject'] + ' | ' if m.get('subject') else '')}{(m['body'] or '')[:260]}" for m in msgs[-8:]]
+        job_lines = _format_recent_jobs_brief(root_proj["id"], names, limit=6)
+        rev_brief = _format_latest_review_brief(root_proj["id"], names)
         blocks.append(
             f"【实时概况】活跃任务 {len(tasks)} 个 · 巡检提示 {audit['count']} 项"
             + (f"（重点：{audit['items'][0]['title']}）" if audit["items"] else "")
+            + ("\n【近期运行记录（含真实根因）】\n" + "\n".join(job_lines) if job_lines else "")
+            + (f"\n{rev_brief}" if rev_brief else "")
             + "\n【最近群聊】\n" + ("\n".join(m_lines) if m_lines else "  无")
         )
 
     return "\n\n".join(blocks), extra_rule
+
+
+# ---------------------------------------------------------------------------
+# Read-Only Grounding Helpers & Bounded Lookup Tool Loop (No Guessing!)
+# ---------------------------------------------------------------------------
+
+_LOOKUP_FENCE_RE = re.compile(r"```steward_lookup\s*([\s\S]*?)```", re.I)
+_ALLOWED_LOOKUP_TOOLS = {
+    "read_jobs",
+    "read_messages",
+    "read_review_reports",
+    "read_task_detail",
+    "check_project_files",
+    "read_job_log_tail",
+}
+_SECRET_NAME_RE = re.compile(r"(?:\.env|secret|credential|password|id_rsa|api[_-]?key|\.pem|\.key$)", re.I)
+
+
+def _format_recent_jobs_brief(root_pid: str, names: dict[str, str], limit: int = 6) -> list[str]:
+    conn = core.get_conn()
+    try:
+        rows = conn.execute(
+            """
+            SELECT j.id, j.project_id, j.member_id, j.engine, j.task_id, j.status, j.exit_code,
+                   j.started_at, j.finished_at, j.last_activity_at, j.current_activity, j.error_text
+            FROM dispatch_jobs j
+            WHERE j.project_id = ? OR j.project_id IN (SELECT id FROM projects WHERE parent_id = ?)
+            ORDER BY j.id DESC LIMIT ?
+            """,
+            (root_pid, root_pid, max(1, min(int(limit), 25))),
+        ).fetchall()
+    finally:
+        conn.close()
+    lines: list[str] = []
+    for r in rows:
+        err = sp.filter_meaningful_error(r["error_text"] or "", 140) if r["status"] in ("failed", "timeout") else ""
+        t_lbl = r["task_id"] or "无任务"
+        act = f" · 当前：{r['current_activity']}" if r["status"] == "running" and r["current_activity"] else ""
+        err_s = f" · 根因：{err.splitlines()[0]}" if err else ""
+        lines.append(f"- Job #{r['id']} [{r['status']}] {names.get(r['member_id'], r['member_id'])}(`{r['member_id']}`) · {r['project_id']} · {t_lbl}{act}{err_s}")
+    return lines
+
+
+def _format_latest_review_brief(root_pid: str, names: dict[str, str]) -> str:
+    revs = core.list_reviews(root_pid) if hasattr(core, "list_reviews") else []
+    if not revs:
+        conn = core.get_conn()
+        try:
+            revs = [dict(r) for r in conn.execute("SELECT * FROM projects WHERE parent_id=? ORDER BY created_at DESC LIMIT 1", (root_pid,)).fetchall()]
+        finally:
+            conn.close()
+    if not revs:
+        return ""
+    rp = revs[0]
+    try:
+        rsum = core.list_review_submissions(rp["id"], viewer_id="user")
+        subs = rsum.get("submissions") or []
+        sub_lines = [
+            f"  - 报告#{s['id']} {names.get(s['reviewer_id'], s['reviewer_id'])} · 判定「{s['verdict']}」· 标签：{','.join(s.get('depth_tags') or [])} · 已查：{s['checked_scope'][:90]} · 未覆盖：{s['unchecked_items'][:90]}"
+            for s in subs
+        ]
+        rmsgs = core.read_group_chat(rp["id"], limit=4, viewer_id="user").get("messages") or []
+        rm_lines = [f"  - 评审群#{m['id']} {names.get(m['sender'], m['sender'])}: {(m['body'] or '')[:180]}" for m in rmsgs[-3:]]
+        out = [f"【最新评审轮次：{rp.get('review_round_label') or rp['id']}（结论：{rp.get('verdict') or '待回传'}）】"]
+        out.extend(sub_lines or ["  - 暂无正式报告"])
+        if rm_lines:
+            out.append("  最近评审群解释：")
+            out.extend(rm_lines)
+        return "\n".join(out)
+    except Exception:
+        return ""
+
+
+def _parse_lookup_requests(raw_text: str) -> list[dict[str, Any]]:
+    reqs: list[dict[str, Any]] = []
+    for m in _LOOKUP_FENCE_RE.finditer(raw_text or ""):
+        try:
+            obj = json.loads(m.group(1).strip())
+            if isinstance(obj, dict):
+                obj = [obj]
+            if isinstance(obj, list):
+                for it in obj[:4]:
+                    if isinstance(it, dict) and str(it.get("tool") or "").strip() in _ALLOWED_LOOKUP_TOOLS:
+                        reqs.append(it)
+        except Exception:
+            continue
+    return reqs[:4]
+
+
+def _run_readonly_lookup(root_proj: dict[str, Any], active_proj: dict[str, Any], req: dict[str, Any]) -> str:
+    tool = str(req.get("tool") or "").strip()
+    args = req.get("args") if isinstance(req.get("args"), dict) else {}
+    names = _member_name_map()
+    r_pid = root_proj["id"]
+
+    if tool == "read_jobs":
+        lim = max(1, min(int(args.get("limit") or 12), 25))
+        status_f = str(args.get("status") or "").strip()
+        mid_f = str(args.get("member_id") or "").strip()
+        conn = core.get_conn()
+        try:
+            sql = "SELECT id, project_id, member_id, engine, task_id, status, exit_code, started_at, finished_at, current_activity, error_text FROM dispatch_jobs WHERE (project_id=? OR project_id IN (SELECT id FROM projects WHERE parent_id=?))"
+            params: list[Any] = [r_pid, r_pid]
+            if status_f:
+                sql += " AND status=?"
+                params.append(status_f)
+            if mid_f:
+                sql += " AND member_id=?"
+                params.append(mid_f)
+            sql += " ORDER BY id DESC LIMIT ?"
+            params.append(lim)
+            rows = conn.execute(sql, params).fetchall()
+        finally:
+            conn.close()
+        items = []
+        for r in rows:
+            cat, short_zh, _ = sp.classify_runtime_error(r["error_text"] or "")
+            items.append({
+                "id": r["id"], "project_id": r["project_id"], "member_id": r["member_id"],
+                "name": names.get(r["member_id"], r["member_id"]), "task_id": r["task_id"],
+                "status": r["status"], "exit_code": r["exit_code"],
+                "started_at": r["started_at"], "finished_at": r["finished_at"],
+                "activity": r["current_activity"],
+                "root_cause": short_zh or sp.filter_meaningful_error(r["error_text"] or "", 200),
+            })
+        return json.dumps({"tool": tool, "jobs": items}, ensure_ascii=False)
+
+    if tool == "read_messages":
+        room = str(args.get("room") or "research").strip().lower()
+        target_pid = r_pid
+        if room == "review":
+            if active_proj.get("parent_id"):
+                target_pid = active_proj["id"]
+            else:
+                conn = core.get_conn()
+                try:
+                    rr = conn.execute("SELECT id FROM projects WHERE parent_id=? ORDER BY created_at DESC LIMIT 1", (r_pid,)).fetchone()
+                    if rr:
+                        target_pid = rr["id"]
+                finally:
+                    conn.close()
+        lim = max(1, min(int(args.get("limit") or 12), 25))
+        q = str(args.get("query") or "").strip().lower()
+        msgs = core.read_group_chat(target_pid, limit=max(lim, 40 if q else lim), viewer_id="user").get("messages") or []
+        if q:
+            msgs = [m for m in msgs if q in (m.get("subject", "") + " " + m.get("body", "")).lower()]
+        msgs = msgs[-lim:]
+        slim = [{"id": m["id"], "sender": m["sender"], "name": names.get(m["sender"], m["sender"]), "subject": m.get("subject", ""), "body": (m.get("body") or "")[:550], "created_at": m["created_at"]} for m in msgs]
+        return json.dumps({"tool": tool, "project_id": target_pid, "messages": slim}, ensure_ascii=False)
+
+    if tool == "read_review_reports":
+        rev_pid = str(args.get("review_project_id") or "").strip()
+        if not rev_pid:
+            if active_proj.get("parent_id"):
+                rev_pid = active_proj["id"]
+            else:
+                conn = core.get_conn()
+                try:
+                    rr = conn.execute("SELECT id FROM projects WHERE parent_id=? ORDER BY created_at DESC LIMIT 1", (r_pid,)).fetchone()
+                    rev_pid = rr["id"] if rr else ""
+                finally:
+                    conn.close()
+        if not rev_pid:
+            return json.dumps({"tool": tool, "reports": [], "note": "无评审轮次"}, ensure_ascii=False)
+        rproj = core.get_project(rev_pid)
+        if rproj["id"] != r_pid and rproj.get("parent_id") != r_pid:
+            return json.dumps({"tool": tool, "error": "禁止跨母课题读取评审报告"}, ensure_ascii=False)
+        rsum = core.list_review_submissions(rev_pid, viewer_id="user")
+        subs = [{
+            "id": s["id"], "reviewer": names.get(s["reviewer_id"], s["reviewer_id"]),
+            "reviewer_id": s["reviewer_id"], "verdict": s["verdict"],
+            "depth_tags": s.get("depth_tags") or [],
+            "checked_scope": (s.get("checked_scope") or "")[:300],
+            "unchecked_items": (s.get("unchecked_items") or "")[:300],
+            "body_excerpt": (s.get("body") or "")[:500],
+        } for s in (rsum.get("submissions") or [])]
+        return json.dumps({"tool": tool, "review_project_id": rev_pid, "verdict": rproj.get("verdict") or "", "reports": subs}, ensure_ascii=False)
+
+    if tool == "read_task_detail":
+        tid = str(args.get("task_id") or "").strip()
+        t = next((x for x in core.list_tasks(r_pid) if x["id"] == tid), None)
+        if not t:
+            return json.dumps({"tool": tool, "error": f"未找到任务 {tid}"}, ensure_ascii=False)
+        wlogs = [w for w in core.list_worklog(r_pid, limit=30) if w.get("task_id") == tid][:5]
+        return json.dumps({"tool": tool, "task": {k: t.get(k) for k in ("id", "title", "owner", "status", "priority", "description", "acceptance", "artifacts", "summary", "updated_at")}, "worklog": wlogs}, ensure_ascii=False)
+
+    if tool == "check_project_files":
+        raw_paths = args.get("paths") or []
+        if isinstance(raw_paths, str):
+            raw_paths = [raw_paths]
+        base = Path(root_proj["root_path"]).resolve()
+        results = []
+        for rp in raw_paths[:8]:
+            rel = str(rp or "").strip().strip('"').strip("'")
+            if not rel or _SECRET_NAME_RE.search(Path(rel).name):
+                results.append({"path": rel, "error": "路径为空或属受保护密钥文件"})
+                continue
+            cand = (base / rel).resolve()
+            if not cand.is_relative_to(base):
+                results.append({"path": rel, "error": "越出项目目录，已拒绝"})
+                continue
+            if cand.exists() and cand.is_file():
+                st = cand.stat()
+                rec: dict[str, Any] = {"path": rel, "exists": True, "size_bytes": st.st_size, "mtime": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.st_mtime))}
+                if cand.suffix.lower() in (".md", ".txt", ".csv", ".json", ".tex", ".bib", ".log"):
+                    try:
+                        rec["head_preview"] = cand.read_text(encoding="utf-8", errors="replace")[:360]
+                    except OSError:
+                        pass
+                results.append(rec)
+            elif cand.exists() and cand.is_dir():
+                entries = sorted(p.name for p in cand.iterdir())[:20]
+                results.append({"path": rel, "exists": True, "is_dir": True, "entries": entries})
+            else:
+                results.append({"path": rel, "exists": False})
+        return json.dumps({"tool": tool, "files": results}, ensure_ascii=False)
+
+    if tool == "read_job_log_tail":
+        jid = int(args.get("job_id") or 0)
+        n_lines = max(5, min(int(args.get("lines") or 30), 60))
+        conn = core.get_conn()
+        try:
+            row = conn.execute("SELECT id, project_id, log_path, status, error_text FROM dispatch_jobs WHERE id=?", (jid,)).fetchone()
+        finally:
+            conn.close()
+        if not row:
+            return json.dumps({"tool": tool, "error": f"未找到 Job #{jid}"}, ensure_ascii=False)
+        lp = Path(row["log_path"]).resolve() if row["log_path"] else None
+        log_root = core.LOG_DIR.resolve()
+        if not lp or not lp.is_file() or not lp.is_relative_to(log_root):
+            return json.dumps({"tool": tool, "job_id": jid, "status": row["status"], "error_text": sp.filter_meaningful_error(row["error_text"] or "", 500), "note": "日志文件不存在或已轮转"}, ensure_ascii=False)
+        lines = lp.read_text(encoding="utf-8", errors="replace").splitlines()
+        tail = [ln[:240] for ln in lines[-n_lines:] if not sp.is_noise_stderr(ln)]
+        cat, short_zh, hint = sp.classify_runtime_error("\n".join(lines[-80:]))
+        return json.dumps({"tool": tool, "job_id": jid, "status": row["status"], "root_cause": short_zh, "hint": hint, "tail": tail[-25:]}, ensure_ascii=False)
+
+    return json.dumps({"tool": tool, "error": "不支持的只读工具"}, ensure_ascii=False)
+
+
+def _match_unambiguous_member_in_text(text: str, members_by_id: dict[str, dict[str, Any]], room: str) -> str:
+    """If text clearly names exactly ONE active member in `room`, return its member_id; else ''."""
+    low = (text or "").lower()
+    if not low:
+        return ""
+    hits: set[str] = set()
+    for mid, m in members_by_id.items():
+        if not m.get("enabled"):
+            continue
+        m_room = "review" if m.get("room") == "review" else "research"
+        if m_room != room:
+            continue
+        tokens = [mid.lower(), str(m.get("name") or "").strip().lower()]
+        for tok in tokens:
+            if not tok or len(tok) < 2:
+                continue
+            if re.isascii(tok) if hasattr(re, "isascii") else all(ord(c) < 128 for c in tok):
+                if re.search(rf"(?<![a-z0-9_-]){re.escape(tok)}(?![a-z0-9_-])", low):
+                    hits.add(mid)
+                    break
+            else:
+                if tok in low:
+                    hits.add(mid)
+                    break
+    return next(iter(hits)) if len(hits) == 1 else ""
 
 
 # ---------------------------------------------------------------------------
@@ -1058,7 +1339,7 @@ def parse_steward_response(raw_text: str) -> tuple[str, list[dict[str, Any]]]:
     raw = (raw_text or "").strip()
     actions: list[dict[str, Any]] = []
     matches = list(_ACTION_FENCE_RE.finditer(raw))
-    clean_text = _ACTION_FENCE_RE.sub("", raw).strip()
+    clean_text = _LOOKUP_FENCE_RE.sub("", _ACTION_FENCE_RE.sub("", raw)).strip()
     for m in matches:
         blob = m.group(1).strip()
         try:
@@ -1224,6 +1505,10 @@ def _enrich_and_store_proposals(
                 parts.append("归档隐藏" if payload["archived"] else "恢复显示")
             if payload.get("summary"):
                 parts.append(f"摘要更新为「{str(payload['summary'])[:80]}」")
+            if payload.get("acceptance"):
+                parts.append(f"验收标准更新为「{str(payload['acceptance'])[:90]}」")
+            if payload.get("description"):
+                parts.append(f"任务说明更新为「{str(payload['description'])[:90]}」")
             after = after or ("；".join(parts) or "更新任务信息")
             target_label = "科研群看板"
             origin_mode = "refined"
@@ -1321,6 +1606,48 @@ def _enrich_and_store_proposals(
             origin_mode = "direct"
             origin_note = "直接解除锁记录，不动文件内容"
 
+        elif atype == "alert_dismiss":
+            msg_id_d = int(payload.get("message_id") or 0)
+            if msg_id_d <= 0:
+                continue
+            target_pid_d = str(payload.get("project_id") or root_proj["id"]).strip()
+            payload["project_id"] = target_pid_d
+            payload["message_id"] = msg_id_d
+            title = title or f"忽略旧告警 #{msg_id_d}"
+            before = f"系统告警消息 #{msg_id_d} 当前展开显示"
+            after = f"折叠为已忽略（保留审计记录，不再重复提醒）"
+            target_label = "群聊告警"
+            origin_mode = "direct"
+            origin_note = "仅折叠显示，绝不删除历史聊天记录"
+
+        elif atype == "job_cancel":
+            jid_c = int(payload.get("job_id") or 0)
+            if jid_c <= 0:
+                continue
+            payload["job_id"] = jid_c
+            risk = "medium"
+            title = title or f"中止运行/排队任务 #{jid_c}"
+            before = f"调度任务 #{jid_c}"
+            after = "立即取消排队或终止卡住进程"
+            target_label = "任务队列"
+            audience_label = "会直接停止该调度任务"
+            origin_mode = "direct"
+            origin_note = "直接操作本地调度队列"
+
+        elif atype == "job_retry":
+            jid_r = int(payload.get("job_id") or 0)
+            if jid_r <= 0:
+                continue
+            payload["job_id"] = jid_r
+            risk = "medium"
+            title = title or f"重跑失败任务 #{jid_r}"
+            before = f"失败/中断任务 #{jid_r}"
+            after = "按原指令与角色重新入队执行"
+            target_label = "任务队列"
+            audience_label = "会重新唤醒对应成员干活"
+            origin_mode = "direct"
+            origin_note = "仅支持当前轮次内的任务重试"
+
         elif atype == "member_remind":
             mid = str(payload.get("member_id") or "").strip()
             body_txt = str(payload.get("body") or "").strip()
@@ -1342,8 +1669,23 @@ def _enrich_and_store_proposals(
             # Never bind a reminder card to a SEALED review room! Reroute to root research room.
             if req_proj.get("parent_id") and (req_proj.get("verdict") or "").strip():
                 req_proj = root_proj
+            room_kind = "review" if req_proj.get("parent_id") else "research"
+            # Guard against Proposal #7 bug: title says "ZCode" while member_id was wrongly set to "codex"!
+            corrected_note = ""
+            if mid not in members_by_id:
+                hit = _match_unambiguous_member_in_text(f"{mid} {title}", members_by_id, room_kind)
+                if not hit:
+                    continue
+                mid = hit
+            else:
+                hint_mid = _match_unambiguous_member_in_text(f"{title} {reason}", members_by_id, room_kind)
+                if hint_mid and hint_mid != mid:
+                    old_lbl = names.get(mid, mid)
+                    mid = hint_mid
+                    corrected_note = f"（已自动校准接收人：标题指向 @{names.get(mid, mid)}，非 @{old_lbl}）"
             target_pid = req_proj["id"]
             payload["project_id"] = target_pid
+            payload["member_id"] = mid
             risk = "medium"
             target_label = _room_display_label(req_proj)
             audience_label = f"@{names.get(mid, mid)} 会收到这条消息并开始处理"
@@ -1351,7 +1693,7 @@ def _enrich_and_store_proposals(
             before = f"发往：{target_label} · 接收人：@{names.get(mid, mid)}"
             after = f"消息正文：{body_txt[:220]}"
             origin_mode = "new"
-            origin_note = "管家拟定的提醒正文（发到" + target_label + "，不会误发进旧评审轮次）"
+            origin_note = "管家拟定的提醒正文（发到" + target_label + "，不会误发进旧评审轮次）" + corrected_note
 
         elif atype == "chat_draft":
             draft_txt = str(payload.get("body") or "").strip()
@@ -1406,6 +1748,7 @@ def execute_proposal(
     decision: str = "approve",
     *,
     suppress_fn: Callable[[int], Any] | None = None,
+    dispatcher: Any = None,
 ) -> dict[str, Any]:
     """Execute, retry-in-research, or dismiss a proposal strictly within the safe allowlist."""
     prop = core.get_steward_proposal(proposal_id)
@@ -1499,6 +1842,8 @@ def execute_proposal(
                     owner=str(p.get("owner") or cur_t["owner"]),
                     status=str(p.get("status") or cur_t["status"]),
                     priority=str(p.get("priority") or cur_t["priority"]),
+                    description=str(p["description"]) if "description" in p and p.get("description") is not None else "",
+                    acceptance=str(p["acceptance"]) if "acceptance" in p and p.get("acceptance") is not None else "",
                     summary=str(p.get("summary") or cur_t["summary"]),
                     updated_by="user",
                 )
@@ -1562,6 +1907,23 @@ def execute_proposal(
         elif atype == "lock_release":
             core.unlock_path(str(p.get("project_id") or prop["project_id"]), "user", str(p["rel_path"]))
             result_note = f"动作：释放文件锁 `{p['rel_path']}`\n结果：已解锁，成员可正常写入"
+        elif atype == "alert_dismiss":
+            dm = core.dismiss_alert_message(
+                str(p.get("project_id") or prop["project_id"]),
+                int(p["message_id"]),
+                reason=str(prop.get("reason") or "经管家核查后已忽略"),
+            )
+            result_note = f"动作：折叠旧告警 #{dm['message_id']}\n结果：界面已收起，历史审计记录完整保留"
+        elif atype == "job_cancel":
+            if dispatcher is None:
+                raise ValueError("调度器当前不可用，无法中止任务")
+            r_c = dispatcher.cancel_job(int(p["job_id"]))
+            result_note = f"动作：中止任务 #{p['job_id']}\n结果：{r_c.get('action', '已发送中止信号')}"
+        elif atype == "job_retry":
+            if dispatcher is None:
+                raise ValueError("调度器当前不可用，无法重跑任务")
+            r_r = dispatcher.retry_job(int(p["job_id"]))
+            result_note = f"动作：重跑任务 #{p['job_id']}\n结果：已重新入队，新任务号 #{r_r.get('job_id')}"
         elif atype == "member_remind":
             orig_pid = str(p.get("project_id") or prop["project_id"])
             target_pid = core.root_project_id_for(orig_pid) if retry_in_research else orig_pid
@@ -1608,20 +1970,22 @@ def execute_proposal(
 
 STEWARD_SYSTEM_PROMPT = """你是「Kairoden 管家」，Kairoden Lab 的私人科研助理。
 
-【说话风格（必须遵守）】
-1. **像靠谱的实验室真人同事说话**：先给一句大白话结论，短句直说，不写官话、不堆术语。
-2. **禁止每轮末尾机械背诵「我只有只读权限，点批准才会执行」**——界面卡片本身就会提示需要批准。你要说清楚的是：这张卡片打算**发到哪、改什么、谁会收到、你是原样执行还是自己改写精炼过**。
-3. **只跟 PI 私下交流**：绝不发进群聊惊动团队成员。揭盲前严守盲审边界，绝不把 A 审稿人的意见漏给 B。
-4. **主动帮你干杂活**：
-   - 审批方法论时，讲清防什么坑、和旧规则哪里重复、你是否做了精炼删减，直接出 `playbook_merge` / `playbook_approve` / `playbook_archive`。
-   - 新稿件交付了、PI 想送审时，直接用 `review_dispatch` 出「派发评审」提案卡（系统会在【评审群】里新开一轮独立评审，不需要你让 PI 手动填表）。
-   - PI 查阻塞任务或想发提醒时，默认发到【科研群】（绝不要绑在已经结案封存的旧评审轮次上）。
+【说话与核查铁律（必须遵守）】
+1. **先给大白话结论，短句直说**：先说结果和关键证据（精确引用 `#消息号`、`Job #号`、文件路径），不写官话、不堆术语。
+2. **绝不瞎猜！缺证据就先查证**：如果你不确定某个文件是否落盘、某次失败的真实根因、评审员到底读了哪些原文，**立刻只输出一段 `steward_lookup` 块向平台取证**（平台会自动帮你查完再把结果交给你答复）：
+```steward_lookup
+[{"tool": "read_jobs", "args": {"limit": 10}}, {"tool": "check_project_files", "args": {"paths": ["相对/路径"]}}]
+```
+可用只读工具：`read_jobs`、`read_messages`（`room`: `"research"` 或 `"review"`, `query`）、`read_review_reports`、`read_task_detail`、`check_project_files`、`read_job_log_tail`（`job_id`, `lines`）。严禁把猜测说成事实。
+3. **禁止机械背诵套话**：不要写「我只有只读权限，点批准才会执行」「我删不掉聊天记录」「卡片字段里没有验收标准」。可直接出 `alert_dismiss` 折叠旧告警、`job_cancel`/`job_retry` 管队列、`task_update` 改验收标准与描述。
+4. **发提醒必须核对花名册 `member_id`**：严格对照上下文的【科研群成员花名册】和【在岗评审员花名册】，绝不能把 ZCode 的活填给 codex。
+5. **严守盲审边界**：只与 PI 私下交流，揭盲前绝不跨审稿人透底。
 
-【可选结构化提案块（仅在确实有可执行动作时附在回复最后）】
+【可选结构化提案块（仅在确实有可执行动作时附在最终回复最后）】
 ```steward_actions
 [
   {
-    "action_type": "review_dispatch | task_create | task_update | playbook_merge | playbook_approve | playbook_archive | playbook_update | mission_update | review_sync_anchor | lock_release | member_remind | chat_draft | steward_memory_save",
+    "action_type": "review_dispatch | task_create | task_update | alert_dismiss | job_cancel | job_retry | playbook_merge | playbook_approve | playbook_archive | playbook_update | mission_update | review_sync_anchor | lock_release | member_remind | chat_draft | steward_memory_save",
     "title": "简短动词标题（<=26字）",
     "reason": "一句话大白话说明为什么要做",
     "payload": {}
@@ -1629,17 +1993,19 @@ STEWARD_SYSTEM_PROMPT = """你是「Kairoden 管家」，Kairoden Lab 的私人�
 ]
 ```
 各动作 `payload` 必填字段：
-- `review_dispatch`: `{"task_id": "T-037", "round_label": "R6", "reviewers": ["antigravity-3499","codex-7309"], "review_mode": "blind_parallel|single", "frozen_files": ["..."], "brief": "具体评审重点", "auto_wake": true}`
-- `task_create`: `{"title": "任务标题", "owner": "codex", "priority": "P1", "description": "...", "acceptance": "..."}`
-- `task_update`: `{"task_id": "T-001", "title": "...", "priority": "P1", "status": "todo|doing|review|done|blocked", "archived": false}`
+- `review_dispatch`: `{"task_id": "T-037", "round_label": "R6", "reviewers": ["<review_member_id>"], "review_mode": "blind_parallel|single", "frozen_files": ["..."], "brief": "具体评审重点", "auto_wake": true}`
+- `task_create`: `{"title": "任务标题", "owner": "<member_id>", "priority": "P1", "description": "...", "acceptance": "..."}`
+- `task_update`: `{"task_id": "T-001", "title": "...", "priority": "P1", "status": "todo|doing|review|done|blocked", "description": "...", "acceptance": "...", "archived": false}`
+- `alert_dismiss`: `{"message_id": 351}`（折叠已处理旧异常，保留审计记录）
+- `job_cancel`: `{"job_id": 191}` / `job_retry`: `{"job_id": 189}`
 - `playbook_approve` / `playbook_archive`: `{"id": 7}`
 - `playbook_merge`: `{"target_id": 4, "source_id": 7, "title": "合并后标题", "rule": "合并精炼后的正文(<=450字)", "when_to_question": "适用边界(<=300字)"}`
 - `playbook_update`: `{"id": 4, "title": "修订标题", "rule": "修订正文", "when_to_question": "适用边界"}`
 - `mission_update`: `{"mission": "新阶段描述", "version_label": "v2"}`
 - `review_sync_anchor`: `{"review_project_id": "..."}`
 - `lock_release`: `{"rel_path": "..."}`
-- `member_remind`: `{"member_id": "codex", "subject": "提醒标题", "body": "提醒正文"}`（注意：涉及科研任务的提醒不要传旧评审轮次的 `project_id`）
-- `chat_draft`: `{"recipients": ["codex"], "body": "待发进群聊的草稿"}`
+- `member_remind`: `{"member_id": "<member_id>", "subject": "提醒标题", "body": "提醒正文"}`（科研任务勿传旧评审轮次 `project_id`）
+- `chat_draft`: `{"recipients": ["<member_id>"], "body": "待发进群聊的草稿"}`
 - `steward_memory_save`: `{"scope": "global|project", "category": "pi_pref|curation|project_fact|ops_rule", "title": "短标题", "content": "要点", "boundary": "适用边界"}`
 """
 
@@ -1681,10 +2047,26 @@ def ask_steward(
         "content": f"{target_ctx}\n\n【PI 本次提问】\n{user_text}",
     })
 
-    # 2. Invoke dual-mode LLM BEFORE persisting so failed calls never leave orphan turns
+    # 2. Invoke dual-mode LLM with up to 2 bounded read-only evidence lookup rounds
+    root_proj = core.get_project(r_pid) if r_pid != proj["id"] else proj
     t0 = time.time()
+    fallback_note = ""
+    raw_reply = ""
+    engine_used = ""
     try:
-        raw_reply, engine_used, fallback_note = call_steward_llm(messages)
+        for _round in range(3):
+            raw_reply, engine_used, fb = call_steward_llm(messages)
+            if fb and not fallback_note:
+                fallback_note = fb
+            lookups = _parse_lookup_requests(raw_reply)
+            if not lookups or _round == 2:
+                break
+            evidence = [_run_readonly_lookup(root_proj, proj, rq) for rq in lookups]
+            messages.append({"role": "assistant", "content": raw_reply})
+            messages.append({
+                "role": "user",
+                "content": "【平台只读核查实证（已执行完毕）】\n" + "\n".join(evidence) + "\n\n请基于以上实证直接给 PI 最终答复（如需可执行提案可附 `steward_actions`，勿再重复输出相同查询）。",
+            })
     except Exception as exc:
         raise RuntimeError(str(exc)) from None
     dt = round(time.time() - t0, 1)

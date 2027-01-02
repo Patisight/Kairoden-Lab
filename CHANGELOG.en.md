@@ -2,9 +2,20 @@
 
 [简体中文台账](CHANGELOG.md) | **English**
 
-> **Current Version**: `v0.8.2.0-beta.5` (2027-01-01 · Early Access)  
+> **Current Version**: `v0.8.2.0-beta.6` (2027-01-02 · Early Access)  
 > **Versioning Scheme**: Pre-1.0 four-part semantic versioning `v0.<milestone>.<feature>.<patch>` (pre-releases append `-beta.N` / `-rc.N`)  
 > **Machine-Readable Ledger**: [ISSUES_AND_VERSIONS.json](ISSUES_AND_VERSIONS.json)
+
+---
+
+## v0.8.2.0-beta.6 · 2027-01-02 · Early Access: Steward Evidence Loop & Runtime Hardening
+
+- **Full Roster Injection & Recipient Guard (`ST-05`)**: Steward always receives both research and review member rosters and auto-calibrates `member_remind` mismatches when title/reason unambiguously names a different member.
+- **Read-Only Evidence Lookup & Operational Proposals (`ST-06`)**: Added bounded `steward_lookup` (`read_jobs`, `read_messages`, `read_review_reports`, `read_task_detail`, `check_project_files`, `read_job_log_tail`) with path containment and secret filtering. Preloads recent job root causes and latest review reports into freeform chat. Added `alert_dismiss`, `job_cancel`, `job_retry`, and `description`/`acceptance` editing in `task_update`.
+- **MCP CLI Ergonomics & DSH Search Guard (`MC-01`)**: `mcp_server.py --cli tool` now supports `--args`, `--args-file`, `--task-id`, `--rel-path`, `--note`, flag-to-payload mapping, and clean 1-line JSON errors. Gives DSH an exact CLI cheat sheet and instructs it not to loop on `HTTP 402` built-in search errors.
+- **Codex `--effort` & Quota Pause (`DP-01`)**: Replaced deprecated `-c model_reasoning_effort` with `--effort <LEVEL>`, detects Codex `hit your usage limit` with reset ETA, and pauses auto-dispatch to stop wasting follow-up runs.
+- **Root-Cause-First Error Summaries (`DP-02`)**: Filters non-actionable noise (`deprecated`, `Statsig`, `stale revision`, `Model metadata`, `root agent idle`) and surfaces concise Chinese root causes and recovery hints first.
+- **Review Tag Clarity & Dismissible Alerts (`RV-01`)**: Added `"部分引文缺失"` alongside `"无权取得原文"` and non-destructive `dismissed_alerts` soft-collapse (`POST /api/messages/dismiss`).
 
 ---
 

@@ -619,7 +619,7 @@ TOOLS: list[dict[str, Any]] = [
                 "methods_used": {"type": "string", "description": "检查方法（如标杆对比、脚本复算、一手原文回核）"},
                 "sample_ratio": {"type": "string", "description": "抽样分母（如 20/61 引文、6/6 图表）"},
                 "evidence_locations": {"type": "string", "description": "关键原文页码/图表/行号定位"},
-                "depth_tags": {"type": "array", "items": {"type": "string", "enum": ["读了目录", "读了全文", "复算过", "无权取得原文"]}},
+                "depth_tags": {"type": "array", "items": {"type": "string", "enum": ["读了目录", "读了全文", "复算过", "部分引文缺失", "无权取得原文"]}, "description": "请如实区分：仅个别老文献/付费标准无原文选「部分引文缺失」；基本拿不到原始全文才选「无权取得原文」"},
                 "target_files": {"type": "array", "items": {"type": "string"}, "description": "可选：本次核验的相对项目根文件路径清单"},
                 "target_label": {"type": "string", "description": "可选：评价对象与版本标签（如 draft-v1）"},
             },
@@ -1032,17 +1032,19 @@ def run_cli(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="kairoden-mcp-cli")
     parser.add_argument("cmd")
     parser.add_argument("--name", default="")
+    parser.add_argument("--args", dest="args_json", default="")
+    parser.add_argument("--args-file", dest="args_file", default="")
     parser.add_argument("--project", default="")
     parser.add_argument("--member", "--agent", dest="member", default="")
     parser.add_argument("--to", default="all")
     parser.add_argument("--subject", default="")
     parser.add_argument("--body", default="")
-    parser.add_argument("--task", default="")
+    parser.add_argument("--task", "--task-id", dest="task", default="")
     parser.add_argument("--type", default="note")
     parser.add_argument("--reply-to", type=int, default=0)
-    parser.add_argument("--path", default="")
+    parser.add_argument("--path", "--rel-path", dest="path", default="")
     parser.add_argument("--reason", default="")
-    parser.add_argument("--summary", default="")
+    parser.add_argument("--summary", "--note", dest="summary", default="")
     parser.add_argument("--artifacts", default="")
     parser.add_argument("--status", default="")
     parser.add_argument("--title", default="")
@@ -1058,63 +1060,124 @@ def run_cli(argv: list[str]) -> int:
     parser.add_argument("--no-mark", action="store_true")
     args = parser.parse_args(argv)
 
-    pid = _default_project(args.project)
-    mid = _default_member(args.member)
-    c = args.cmd.lower()
+    try:
+        pid = _default_project(args.project)
+        mid = _default_member(args.member)
+        c = args.cmd.lower()
 
-    pid = core.get_project(pid)["id"]
-    if mid:
-        core.require_room(core.get_project(pid),mid)
-    if c == "tools":
-        res = TOOLS
-    elif c == "tool":
-        payload = json.loads(sys.stdin.buffer.read().decode("utf-8-sig") or "{}")
-        payload.update(project_id=pid, member_id=mid)
-        res = _call_tool(args.name,payload)
-    elif c == "init":
-        core.init_db()
-        res: Any = {"ok": True, "db": str(core.DB_PATH)}
-    elif c == "sync":
-        core.sync_project_markdown(pid)
-        res = {"ok": True, "project_id": core.get_project(pid)["id"]}
-    elif c == "status":
-        res = core.project_status(pid, mid)
-    elif c == "members":
-        res = {"members": core.list_members(include_disabled=True,project_id=pid)}
-    elif c == "chat":
-        res = core.read_group_chat(pid, args.limit)
-    elif c == "inbox":
-        res = core.read_inbox(pid, mid or "user", unread_only=args.unread_only, limit=args.limit, mark_read=not args.no_mark)
-    elif c == "tasks":
-        res = {"tasks": core.list_tasks(pid, args.status)}
-    elif c == "locks":
-        res = {"locks": core.list_locks(pid)}
-    elif c == "post":
-        res = core.post_message(pid, mid or "user", args.to, args.subject, args.body, args.task, args.type, args.reply_to or None)
-    elif c == "lead":
-        res = core.set_lead(pid, mid, args.mission)
-    elif c == "claim":
-        res = core.claim_task(pid, args.task, mid or "user", args.summary)
-    elif c == "complete":
-        res = core.complete_task(pid, args.task, mid or "user", args.summary, args.artifacts, args.status or "review", args.to or "all")
-    elif c == "lock":
-        res = core.lock_path(pid, mid or "user", args.path, args.reason)
-    elif c == "unlock":
-        res = core.unlock_path(pid, mid or "user", args.path)
-    elif c == "decide":
-        res = core.record_decision(pid, mid or "user", args.title, args.decision, args.rationale, args.path)
-    elif c == "upsert-task":
-        res = core.upsert_task(pid, args.title, args.to or mid, args.status or "todo", task_id=args.task, summary=args.summary, updated_by=mid or "user")
-    elif c == "delegate":
-        items = json.loads(args.subtasks_json) if args.subtasks_json else []
-        res = core.delegate_plan(pid, mid, args.mission, items, args.plan)
-    elif c == "ask-pi":
-        opts = [x.strip() for x in args.options.split("|") if x.strip()] if args.options else []
-        res = core.ask_pi(pid, mid or "system", args.question, opts, args.subject, args.task)
-    else:
-        raise ValueError(f"未知 CLI 子命令：{c}")
-    print(json.dumps(res, ensure_ascii=False, indent=2))
-    return 0
+        pid = core.get_project(pid)["id"]
+        if mid:
+            core.require_room(core.get_project(pid), mid)
+        if c == "tools":
+            res = TOOLS
+        elif c == "tool":
+            if not args.name:
+                raise ValueError("缺少 --name <工具名>；可用 --cli tools 查看全部工具")
+            # Collect CLI flag overrides BEFORE touching stdin so flag calls never hang on open pipes!
+            flag_payload: dict[str, Any] = {}
+            alias_map = {
+                "task_id": args.task,
+                "rel_path": args.path,
+                "reason": args.reason,
+                "summary": args.summary,
+                "artifacts": args.artifacts,
+                "title": args.title,
+                "subject": args.subject,
+                "body": args.body,
+                "status": args.status,
+                "decision": args.decision,
+                "rationale": args.rationale,
+                "mission": args.mission,
+                "plan": args.plan,
+                "question": args.question,
+                "message_type": args.type if args.type != "note" else "",
+                "to": args.to if args.to != "all" else "",
+            }
+            for k, v in alias_map.items():
+                if v:
+                    flag_payload[k] = v
+            if args.name == "claim_task" and args.summary:
+                flag_payload["note"] = args.summary
+            if args.unread_only:
+                flag_payload["unread_only"] = True
+            if args.reply_to:
+                flag_payload["reply_to_id"] = args.reply_to
+            if args.name == "post_message" and args.to and args.to != "all":
+                flag_payload["recipients"] = [x.strip() for x in args.to.split(",") if x.strip()]
+            if args.name == "ask_pi" and args.options:
+                flag_payload["options"] = [x.strip() for x in args.options.split("|") if x.strip()]
+
+            raw_json = ""
+            if args.args_json:
+                raw_json = args.args_json
+            elif args.args_file:
+                raw_json = Path(args.args_file).read_text(encoding="utf-8-sig")
+            elif not flag_payload and not sys.stdin.isatty():
+                raw_json = sys.stdin.buffer.read().decode("utf-8-sig")
+            payload = json.loads(raw_json) if (raw_json or "").strip() else {}
+            if not isinstance(payload, dict):
+                raise ValueError("--args / stdin JSON 必须是对象（{...}）")
+            for k, v in flag_payload.items():
+                if k not in payload:
+                    payload[k] = v
+            if args.name in ("read_group_chat", "read_inbox", "read_worklog") and "limit" not in payload:
+                payload["limit"] = args.limit
+            if args.name == "post_message" and "recipients" not in payload and args.to:
+                payload["recipients"] = [x.strip() for x in args.to.split(",") if x.strip()]
+            payload.update(project_id=pid, member_id=mid)
+            res = _call_tool(args.name, payload)
+        elif c == "init":
+            core.init_db()
+            res: Any = {"ok": True, "db": str(core.DB_PATH)}
+        elif c == "sync":
+            core.sync_project_markdown(pid)
+            res = {"ok": True, "project_id": core.get_project(pid)["id"]}
+        elif c == "status":
+            res = core.project_status(pid, mid)
+        elif c == "members":
+            res = {"members": core.list_members(include_disabled=True, project_id=pid)}
+        elif c == "chat":
+            res = core.read_group_chat(pid, args.limit)
+        elif c == "inbox":
+            res = core.read_inbox(pid, mid or "user", unread_only=args.unread_only, limit=args.limit, mark_read=not args.no_mark)
+        elif c == "tasks":
+            res = {"tasks": core.list_tasks(pid, args.status)}
+        elif c == "locks":
+            res = {"locks": core.list_locks(pid)}
+        elif c == "post":
+            res = core.post_message(pid, mid or "user", args.to, args.subject, args.body, args.task, args.type, args.reply_to or None)
+        elif c == "lead":
+            res = core.set_lead(pid, mid, args.mission)
+        elif c == "claim":
+            res = core.claim_task(pid, args.task, mid or "user", args.summary)
+        elif c == "complete":
+            res = core.complete_task(pid, args.task, mid or "user", args.summary, args.artifacts, args.status or "review", args.to or "all")
+        elif c == "lock":
+            res = core.lock_path(pid, mid or "user", args.path, args.reason)
+        elif c == "unlock":
+            res = core.unlock_path(pid, mid or "user", args.path)
+        elif c == "decide":
+            res = core.record_decision(pid, mid or "user", args.title, args.decision, args.rationale, args.path)
+        elif c == "upsert-task":
+            res = core.upsert_task(pid, args.title, args.to or mid, args.status or "todo", task_id=args.task, summary=args.summary, updated_by=mid or "user")
+        elif c == "delegate":
+            items = json.loads(args.subtasks_json) if args.subtasks_json else []
+            res = core.delegate_plan(pid, mid, args.mission, items, args.plan)
+        elif c == "ask-pi":
+            opts = [x.strip() for x in args.options.split("|") if x.strip()] if args.options else []
+            res = core.ask_pi(pid, mid or "system", args.question, opts, args.subject, args.task)
+        else:
+            raise ValueError(f"未知 CLI 子命令：{c}")
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+    except (ValueError, KeyError, json.JSONDecodeError, FileNotFoundError, TypeError) as exc:
+        err_obj = {
+            "ok": False,
+            "error": str(exc),
+            "hint": "快捷用法：--cli status|chat|inbox|claim --task T-001|lock --path a/b|unlock --path a/b|complete --task T-001 --summary ...；通用工具用 --cli tool --name <工具名> --args '{\"...\"}'",
+        }
+        print(json.dumps(err_obj, ensure_ascii=False), file=sys.stderr)
+        return 1
 
 
 def main() -> int:

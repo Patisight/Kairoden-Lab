@@ -17,6 +17,13 @@ NOISE_PATTERNS = (
     re.compile(r"failed to refresh available models:\s*request timed out", re.I),
     re.compile(r"ZCode Built-in skipped \(not-due\)", re.I),
     re.compile(r"ZCode Built-in unchanged", re.I),
+    re.compile(r"ZCode Built-in stale revision=", re.I),
+    re.compile(r"Warning:\s*-c/--config for model_reasoning_effort is deprecated", re.I),
+    re.compile(r"Codex is ignoring \d+ unrecognized configuration setting", re.I),
+    re.compile(r"computer_use\.windows\.always_allowed_app_ids.*is ignored", re.I),
+    re.compile(r"statsig_client::evaluations::.*timed out", re.I),
+    re.compile(r"Model metadata for .+ not found\. Defaulting to fallback metadata", re.I),
+    re.compile(r"root agent idle;\s*waiting up to .+ for \d+ background task", re.I),
 )
 
 
@@ -40,9 +47,45 @@ def is_noise_stderr(line: str) -> bool:
     return any(p.search(line or "") for p in NOISE_PATTERNS)
 
 
+def classify_runtime_error(text: str) -> tuple[str, str, str]:
+    """Classify a CLI failure into (category, short_zh_reason, recovery_hint)."""
+    raw = text or ""
+    low = raw.lower()
+    if any(k in low for k in ("hit your usage limit", "usage limit reached", "insufficient_quota", "quota exceeded", "exceeded your current quota")):
+        m = re.search(r"try again at\s+([A-Za-z0-9,:\s]+?)(?:\.|\n|$)", raw, re.I)
+        reset = m.group(1).strip() if m else ""
+        detail = f"账号额度已用尽（预计恢复：{reset}）" if reset else "账号额度已用尽"
+        return "quota", detail, "等待额度恢复后再恢复该成员自动派单，或临时切换其他引擎/模型。"
+    if "402" in low and ("insufficient balance" in low or "payment required" in low or "deepseek" in low):
+        return "balance_402", "上游 API 余额不足（HTTP 402）", "检查对应供应商余额；若仅网页搜索报错，改用本机研究浏览器或本地原文。"
+    if "subscription ended" in low or "payment method" in low:
+        return "auth", "订阅已过期或支付需重新授权", "检查客户端订阅与登录状态后再恢复。"
+    if "invalid api key" in low or "unauthorized" in low or "authentication failed" in low or ("401" in low and "api" in low):
+        return "auth", "API 密钥或登录态失效", "重新登录客户端或核对供应商密钥配置。"
+    if re.search(r"\b(502|503|504)\b|bad gateway|service unavailable|gateway time[- ]?out", low):
+        m_code = re.search(r"\b(502|503|504)\b", raw)
+        code = m_code.group(1) if m_code else "5xx"
+        return "gateway_5xx", f"上游网关故障（HTTP {code}）", "多为供应商节点波动，可稍后重跑这一轮或临时换备用模型。"
+    if "und_err_connect_timeout" in low or "connect timeout error" in low:
+        return "connect_timeout", "连接供应商 API 超时（网络/代理波动）", "检查本机代理或网络连通性后再重跑。"
+    if "econnreset" in low or "socket disconnected before secure tls" in low:
+        return "tls_reset", "TLS 连接被重置（网络抖动）", "属瞬时断连，可直接重跑这一轮。"
+    if "max-tokens" in low or "max_tokens" in low:
+        return "max_tokens", "单轮输出达到上限（max-tokens）", "拆小任务或要求分步落盘后再续跑。"
+    if "streamgeneratecontent" in low and "eof" in low:
+        return "eof", "模型流式连接意外断开（EOF）", "属网络/服务端瞬断，可直接重跑。"
+    return "", "", ""
+
+
 def filter_meaningful_error(text: str, limit: int = 900) -> str:
     keep = [ln.strip() for ln in (text or "").splitlines() if ln.strip() and not is_noise_stderr(ln)]
-    return _clip("\n".join(keep), limit)
+    if not keep:
+        return ""
+    joined = "\n".join(keep)
+    cat, short_zh, _ = classify_runtime_error(joined)
+    if cat and short_zh:
+        return _clip(f"根因：{short_zh}\n{joined}", limit)
+    return _clip(joined, limit)
 
 
 def make_event(kind: str, label: str, detail: str = "", state: str = "info") -> dict[str, Any]:
@@ -723,13 +766,9 @@ def parse_stderr_line(line: str) -> dict[str, Any] | None:
 
 def detect_auth_or_quota_error(text: str) -> str:
     """Return short plain-Chinese reason if CLI failure looks like subscription/auth/quota outage."""
-    low = (text or "").lower()
-    if "subscription ended" in low or "payment method" in low:
-        return "订阅已过期或支付需重新授权"
-    if "insufficient_quota" in low or "quota exceeded" in low or "exceeded your current quota" in low:
-        return "账号额度已用尽"
-    if "invalid api key" in low or "unauthorized" in low or "authentication failed" in low or "401" in low and "api" in low:
-        return "API 密钥或登录态失效"
+    cat, short_zh, _ = classify_runtime_error(text or "")
+    if cat in ("quota", "auth"):
+        return short_zh
     return ""
 
 

@@ -34,7 +34,7 @@ import core
 
 HERE = Path(__file__).resolve().parent
 NO_WINDOW_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
-UPDATE_USER_AGENT = "Kairoden-Lab/0.8.2.0-beta.5"
+UPDATE_USER_AGENT = "Kairoden-Lab/0.8.2.0-beta.6"
 
 _PRERELEASE_RE = re.compile(r"[-+](alpha|beta|preview|rc)(?:[.-]?(\d+))?", re.I)
 _PRE_STAGE_ORDER = {"alpha": 1, "beta": 2, "preview": 3, "rc": 4}

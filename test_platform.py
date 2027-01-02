@@ -958,6 +958,152 @@ class PlatformTests(unittest.TestCase):
         self.assertEqual(t_res["proposal"]["status"], "applied")
         self.assertTrue(any(t["title"] == "核查图3单位" for t in core.list_tasks(p_main)))
 
+    def test_v082_beta6_steward_tools_mcp_and_errors(self):
+        import io
+        from contextlib import redirect_stdout, redirect_stderr
+        import stream_parser as sp
+        import mcp_server as mcps
+        import steward as st
+
+        # 1. Error noise stripping & root-cause-first classification
+        noisy_quota = (
+            "Warning: -c/--config for model_reasoning_effort is deprecated. Use --effort <LEVEL>.\n"
+            "Codex is ignoring 1 unrecognized configuration setting.\n"
+            "computer_use.windows.always_allowed_app_ids is ignored.\n"
+            "2027-01-02T14:14:27Z ERROR statsig_client::evaluations::evaluations_update::operation: timed out\n"
+            "You’ve hit your usage limit. Upgrade to Pro or try again at Jan 3rd, 2027 2:34 AM."
+        )
+        clean_q = sp.filter_meaningful_error(noisy_quota, 400)
+        self.assertTrue(clean_q.startswith("根因：账号额度已用尽"))
+        self.assertIn("Jan 3rd, 2027 2:34 AM", clean_q)
+        self.assertNotIn("deprecated", clean_q)
+        self.assertNotIn("statsig", clean_q)
+        self.assertIn("额度", sp.detect_auth_or_quota_error(noisy_quota))
+        self.assertEqual(sp.filter_meaningful_error("root agent idle; waiting up to 1h0m8s for 1 background task(s)"), "")
+        self.assertEqual(sp.filter_meaningful_error("ZCode Built-in stale revision=52 source=CDN"), "")
+        self.assertEqual(sp.classify_runtime_error("dsh: SERVER: 502 Bad gateway")[0], "gateway_5xx")
+        self.assertEqual(sp.classify_runtime_error("HTTP 402 Insufficient Balance deepseek")[0], "balance_402")
+        self.assertEqual(sp.classify_runtime_error("UND_ERR_CONNECT_TIMEOUT Connect Timeout Error")[0], "connect_timeout")
+        self.assertEqual(sp.classify_runtime_error("socket disconnected before secure TLS (ECONNRESET)")[0], "tls_reset")
+
+        # 2. MCP CLI --args & flag aliases + clean error (no Python traceback wall)
+        p_main = core.list_projects()[0]["id"]
+        t_created = core.upsert_task(p_main, "Beta6 CLI Task", "zcode", status="todo", updated_by="user")
+        tid = t_created["task"]["id"]
+        buf_out, buf_err = io.StringIO(), io.StringIO()
+        with redirect_stdout(buf_out), redirect_stderr(buf_err):
+            rc1 = mcps.run_cli(["tool", "--name", "claim_task", "--project", p_main, "--member", "zcode", "--task-id", tid, "--note", "ok"])
+        self.assertEqual(rc1, 0)
+        self.assertIn(tid, buf_out.getvalue())
+
+        buf_out, buf_err = io.StringIO(), io.StringIO()
+        with redirect_stdout(buf_out), redirect_stderr(buf_err):
+            rc2 = mcps.run_cli(["tool", "--name", "read_group_chat", "--project", p_main, "--member", "zcode", "--args", '{"limit":5}'])
+        self.assertEqual(rc2, 0)
+        self.assertIn("messages", buf_out.getvalue())
+
+        buf_out, buf_err = io.StringIO(), io.StringIO()
+        with redirect_stdout(buf_out), redirect_stderr(buf_err):
+            rc3 = mcps.run_cli(["tool", "--name", "lock_path", "--project", p_main, "--member", "zcode", "--args", "{}"])
+        self.assertEqual(rc3, 1)
+        self.assertNotIn("Traceback", buf_err.getvalue())
+        self.assertIn("ok", buf_err.getvalue())
+
+        # 3. Review depth tag "部分引文缺失" & soft-dismiss alert retention
+        core.edit_project_mission(p_main, mission="Test mission", anchor="Verify beta6 fixes")
+        core.upsert_member({"id": "rev-b6", "name": "审稿乙", "engine": "codex", "room": "review", "enabled": True, "is_new": True})
+        rev = core.create_review(p_main, tid, "核查Beta6", reviewer="rev-b6", reviewers=["rev-b6"], review_mode="single", round_label="RB6")
+        sub = core.submit_review_report(
+            rev["id"], "rev-b6", "需修改", "已查正文全部内容", "仅缺 1 篇老会议论文",
+            "结构完整，缺1篇老文献", depth_tags=["读了全文", "部分引文缺失"],
+        )
+        subs_list = core.list_review_submissions(rev["id"], viewer_id="user")["submissions"]
+        self.assertTrue(sub["ok"])
+        self.assertIn("部分引文缺失", subs_list[0]["depth_tags"])
+
+        # Codex --effort auto-detection (cached true -> --effort, false -> -c fallback)
+        d._CODEX_EFFORT_FLAG_CACHE["__mock_new_cx__"] = True
+        self.assertTrue(d._codex_supports_effort_flag("__mock_new_cx__"))
+        d._CODEX_EFFORT_FLAG_CACHE["__mock_old_cx__"] = False
+        self.assertFalse(d._codex_supports_effort_flag("__mock_old_cx__"))
+        d._CODEX_EFFORT_FLAG_CACHE.pop("__mock_new_cx__", None)
+        d._CODEX_EFFORT_FLAG_CACHE.pop("__mock_old_cx__", None)
+
+        alert = core.post_message(p_main, "system", ["all"], "[调度异常] 测试告警", "模拟 502 错误")
+        dm = core.dismiss_alert_message(p_main, alert["message_id"], reason="已重跑完成")
+        self.assertTrue(dm["ok"])
+        chat = core.read_group_chat(p_main, limit=20)
+        found = next(m for m in chat["messages"] if m["id"] == alert["message_id"])
+        self.assertTrue(found["dismissed_alert"])
+
+        # 4. Steward roster injection, member mismatch auto-correction, lookup loop & new proposals
+        ctx, _ = st.build_target_context(p_main, "chat", "")
+        self.assertIn("科研群成员花名册", ctx)
+        self.assertIn("zcode", ctx)
+        self.assertIn("部分引文缺失", ctx)
+
+        # Mismatch guard: title names ZCode while payload wrongly specifies codex
+        fixed_p = st._enrich_and_store_proposals(
+            p_main, 0,
+            [{"action_type": "member_remind", "title": "提醒ZCode确认收尾", "reason": "ZCode 已完成",
+              "payload": {"member_id": "codex", "body": "请确认文件已落盘"}}],
+        )[0]
+        self.assertEqual(fixed_p["payload"]["member_id"], "zcode")
+        self.assertIn("校准", fixed_p["payload"]["_meta"]["origin_note"])
+
+        # Safe file lookup blocks secret names & traversal
+        root_proj = core.get_project(p_main)
+        (Path(root_proj["root_path"]) / "note_ok.txt").write_text("hello-evidence", encoding="utf-8")
+        lk_ok = json.loads(st._run_readonly_lookup(root_proj, root_proj, {"tool": "check_project_files", "args": {"paths": ["note_ok.txt", "../outside.txt", ".env"]}}))
+        self.assertTrue(lk_ok["files"][0]["exists"])
+        self.assertIn("hello-evidence", lk_ok["files"][0]["head_preview"])
+        self.assertIn("越出", lk_ok["files"][1]["error"])
+        self.assertIn("受保护", lk_ok["files"][2]["error"])
+
+        # Multi-round lookup loop in ask_steward
+        calls = {"n": 0}
+        def fake_llm(msgs, pub):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return '```steward_lookup\n[{"tool":"read_review_reports","args":{}}]\n```', "mock:test"
+            self.assertIn("部分引文缺失", msgs[-1]["content"])
+            return "已查实：评审仅缺 1 篇老文献。", "mock:test"
+        old_hook = st._TEST_LLM_FN
+        st._TEST_LLM_FN = fake_llm
+        try:
+            ans = st.ask_steward(p_main, "评审员说的无权取得原文是什么意思")
+        finally:
+            st._TEST_LLM_FN = old_hook
+        self.assertEqual(calls["n"], 2)
+        self.assertIn("已查实", ans["assistant_message"]["content"])
+        self.assertNotIn("steward_lookup", ans["assistant_message"]["content"])
+
+        # New action proposals: task_update(acceptance), alert_dismiss, job_cancel, job_retry
+        tu = st._enrich_and_store_proposals(
+            p_main, 0,
+            [{"action_type": "task_update", "title": "补全验收标准", "payload": {"task_id": tid, "acceptance": "补齐净空与地板", "description": "新描述"}}],
+        )[0]
+        st.execute_proposal(tu["id"], decision="approve")
+        upd_t = next(x for x in core.list_tasks(p_main) if x["id"] == tid)
+        self.assertEqual(upd_t["acceptance"], "补齐净空与地板")
+        self.assertEqual(upd_t["description"], "新描述")
+
+        alert2 = core.post_message(p_main, "system", ["all"], "[调度异常] 测试告警2", "模拟")
+        ad = st._enrich_and_store_proposals(p_main, 0, [{"action_type": "alert_dismiss", "title": "折叠旧告警", "payload": {"message_id": alert2["message_id"]}}])[0]
+        st.execute_proposal(ad["id"], decision="approve")
+        self.assertIn(alert2["message_id"], core.list_dismissed_alert_ids(p_main))
+
+        class FakeDisp:
+            def cancel_job(self, jid): return {"ok": True, "job_id": jid, "action": "cancelled_queued"}
+            def retry_job(self, jid): return {"ok": True, "old_job_id": jid, "job_id": jid + 100}
+        fd = FakeDisp()
+        jc = st._enrich_and_store_proposals(p_main, 0, [{"action_type": "job_cancel", "title": "取消卡死单", "payload": {"job_id": 9}}])[0]
+        self.assertEqual(st.execute_proposal(jc["id"], decision="approve", dispatcher=fd)["proposal"]["status"], "applied")
+        jr = st._enrich_and_store_proposals(p_main, 0, [{"action_type": "job_retry", "title": "重跑失败单", "payload": {"job_id": 9}}])[0]
+        jr_res = st.execute_proposal(jr["id"], decision="approve", dispatcher=fd)
+        self.assertEqual(jr_res["proposal"]["status"], "applied")
+        self.assertIn("#109", jr_res["proposal"]["result_note"])
+
 if __name__=="__main__":
     unittest.main()
 

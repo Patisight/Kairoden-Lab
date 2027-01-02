@@ -1634,6 +1634,21 @@
 
     msgs.forEach((m) => {
       if (m.sender === "system") {
+        if (m.dismissed_alert) {
+          const det = el("details", "sys-msg");
+          det.id = `msg-${m.id}`;
+          det.style.opacity = "0.6";
+          const sum = el("summary", "", `#${m.id} 已忽略：${m.subject}${m.dismiss_reason ? `（${m.dismiss_reason}）` : ""}`);
+          sum.style.cursor = "pointer";
+          det.appendChild(sum);
+          const sb = el("div", "md-body");
+          sb.style.marginTop = "4px";
+          sb.innerHTML = window.EMCMarkdown.render(m.body);
+          bindMarkdownActions(sb);
+          det.appendChild(sb);
+          stream.appendChild(det);
+          return;
+        }
         const box = el("div", "sys-msg");
         box.id = `msg-${m.id}`;
         box.append(el("strong", "", `#${m.id} ${m.subject}  `));
@@ -1641,6 +1656,17 @@
         sb.innerHTML = window.EMCMarkdown.render(m.body);
         bindMarkdownActions(sb);
         box.appendChild(sb);
+        if (String(m.subject || "").includes("调度异常") && currentProject) {
+          const db = el("button", "btn btn-xs btn-ghost", "已核查忽略");
+          db.style.marginLeft = "8px";
+          db.onclick = async () => {
+            try {
+              await api("/api/messages/dismiss", { method: "POST", body: { project_id: currentProject.id, message_id: m.id, reason: "PI 手动标记已核查" } });
+              await refreshState();
+            } catch (err) { toast(err.message, true); }
+          };
+          box.appendChild(db);
+        }
         stream.appendChild(box);
         return;
       }
